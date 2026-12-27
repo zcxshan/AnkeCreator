@@ -1,6 +1,11 @@
 # 安科作者助手 (Anke Creator)
 
+[![CI](https://github.com/zcxshan/AnkeCreator/actions/workflows/ci.yml/badge.svg)](https://github.com/zcxshan/AnkeCreator/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 用骰子编织故事 —— 一款专为安科创作设计的桌面编辑器。
+
+> 📦 安装包与版本更新请前往 [GitHub Releases](https://github.com/zcxshan/AnkeCreator/releases)；详细变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 功能亮点
 
@@ -242,9 +247,25 @@ AnkeCreator/
 
 > path alias 是基础设施，**不强制改 import**。现有 import 路径保持不变。
 
+## 参与贡献
+
+欢迎提交 Issue 和 Pull Request！
+
+- 提交代码或文档前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [AGENT.md](AGENT.md)
+- 报告 Bug / 提出功能建议：请使用仓库的 Issue 模板
+- 报告安全问题：请勿公开提交 Issue，按 [SECURITY.md](SECURITY.md) 私下报告
+- 社区行为准则：[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- 版本变更记录：[CHANGELOG.md](CHANGELOG.md)
+
+## 隐私与数据
+
+- 作品、图片、模板与设置默认保存在本机 `data/` 目录，不会上传到项目服务器。
+- NGA 登录 Cookie 仅保存在本机，用于与 NGA 官方域名通信；请勿将 Cookie、个人作品数据或含隐私的截图提交到 Issue / PR。
+- 本项目不包含遥测或统计上报。
+
 ## License
 
-MIT
+本项目采用 [MIT License](LICENSE) 开源。
 
 ## 免责声明
 Caution
