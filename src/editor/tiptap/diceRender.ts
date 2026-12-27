@@ -12,6 +12,13 @@ import type { DiceTextStyle, DiceStyleConfig } from '../../types';
 
 const DICE_CARD_SELECTOR = 'div[data-type="dice-card"]';
 
+const DICE_ICON_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="12" height="12" x="2" y="10" rx="2" ry="2"></rect><path d="m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6"></path><path d="M6 18h.01"></path><path d="M10 14h.01"></path><path d="M15 6h.01"></path><path d="M18 9h.01"></path></svg>';
+const EDIT_ICON_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>';
+const CHECK_ICON_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg>';
+
 /** 读取 payload（用 try/catch 保护 dataset.payload 可能为旧值 / 空） */
 export function getDicePayload(block: HTMLElement): {
   payload: any;
@@ -79,98 +86,131 @@ export function renderDiceCard(block: HTMLElement): void {
   const kind: string = cfg.kind || 'option';
   const lastResult: any = payload?.lastResult || null;
   const styleConfig: DiceStyleConfig | undefined = payload?.style;
+  const rolled = !!lastResult;
 
-  // 为元素设置一些基础样式（第一次）
-  if (!block.dataset.initialized) {
-    block.setAttribute('contenteditable', 'false');
-    block.setAttribute('contentEditable', 'false');
-    block.style.display = 'block';
-    block.style.margin = '12px 0';
-    block.style.padding = '12px 14px';
-    block.style.borderRadius = 'var(--radius-lg)';
-    block.style.background = 'var(--dice-card-bg)';
-    block.style.border = '1px solid var(--dice-card-border)';
-    block.style.fontSize = '13px';
-    block.style.lineHeight = '1.6';
-    block.style.color = 'var(--dice-card-ink)';
-    block.style.outline = 'none';
-    block.style.userSelect = 'auto'; // 允许被选中以便拖动
-    // 需求4:hover dice-card 时显示编辑按钮
-    block.addEventListener('mouseenter', () => {
-      const eb = block.querySelector<HTMLButtonElement>('button[data-role="edit"]');
-      if (eb) eb.style.opacity = '1';
-    });
-    block.addEventListener('mouseleave', () => {
-      const eb = block.querySelector<HTMLButtonElement>('button[data-role="edit"]');
-      if (eb) eb.style.opacity = '0';
-    });
-    block.dataset.initialized = '1';
-  }
+  // 卡片整体外观：块级独占整行，圆角、细描边、浅底
+  block.classList.add('anke-dice-card');
+  block.setAttribute('contenteditable', 'false');
+  block.setAttribute('contentEditable', 'false');
+  block.setAttribute('data-rolled', rolled ? 'true' : 'false');
+  block.setAttribute('data-kind', kind);
+  block.style.cssText = [
+    'display:block',
+    'width:100%',
+    'box-sizing:border-box',
+    'margin:12px 0',
+    'padding:12px 14px',
+    'border-radius:14px',
+    'background:var(--dice-card-bg)',
+    'border:1px solid var(--dice-card-border)',
+    'font-size:13px',
+    'line-height:1.6',
+    'color:var(--dice-card-ink)',
+    'outline:none',
+    'user-select:auto',
+    'box-shadow:var(--shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.06))',
+  ].join(';');
+  block.dataset.initialized = '1';
 
-  // 名称
-  const nameEl = block.querySelector<HTMLElement>('[data-slot="name"]');
-  const kindEl = block.querySelector<HTMLElement>('[data-slot="kind"]');
-  const optionsEl = block.querySelector<HTMLElement>('[data-slot="options"]');
-  const resultEl = block.querySelector<HTMLElement>('[data-slot="result"]');
+  // 每次渲染重建内部结构，避免旧版本残留内联样式影响新外观
+  block.innerHTML = '';
 
-  // 首次构建内部结构
-  let ensureName = nameEl;
-  if (!ensureName) {
-    const head = document.createElement('div');
-    head.style.display = 'flex';
-    head.style.alignItems = 'center';
-    head.style.justifyContent = 'space-between';
-    head.style.gap = '8px';
+  // ---------- 头部 ----------
+  const head = document.createElement('div');
+  head.style.cssText =
+    'display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;';
 
-    const left = document.createElement('div');
-    left.style.display = 'flex';
-    left.style.alignItems = 'baseline';
-    left.style.gap = '8px';
+  const left = document.createElement('div');
+  left.style.cssText =
+    'display:flex;align-items:center;gap:7px;min-width:0;flex:1 1 auto;';
 
-    // 需求: 卡片头部 Dices 图标（lucide dices path）
-    const diceIcon = document.createElement('span');
-    diceIcon.setAttribute('aria-hidden', 'true');
-    diceIcon.style.display = 'inline-flex';
-    diceIcon.style.alignItems = 'center';
-    diceIcon.style.alignSelf = 'center';
-    diceIcon.style.color = 'var(--dice-card-accent)';
-    diceIcon.innerHTML =
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="12" height="12" x="2" y="10" rx="2" ry="2"></rect><path d="m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6"></path><path d="M6 18h.01"></path><path d="M10 14h.01"></path><path d="M15 6h.01"></path><path d="M18 9h.01"></path></svg>';
+  const iconWrap = document.createElement('span');
+  iconWrap.setAttribute('aria-hidden', 'true');
+  iconWrap.style.cssText =
+    'display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;flex-shrink:0;background:var(--dice-card-kind-bg);color:var(--dice-card-accent);';
+  iconWrap.innerHTML = DICE_ICON_SVG;
 
-    const name = document.createElement('div');
-    name.setAttribute('data-slot', 'name');
-    name.style.fontWeight = '600';
-    name.style.fontSize = '13px';
-    name.style.color = 'var(--dice-card-ink)';
+  const name = document.createElement('div');
+  name.setAttribute('data-slot', 'name');
+  name.style.cssText =
+    'font-weight:700;font-size:13px;line-height:1.35;color:var(--dice-card-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;';
+  name.textContent = (cfg.name || '').trim() || '骰子';
 
-    const kindLabel = document.createElement('div');
-    kindLabel.setAttribute('data-slot', 'kind');
-    kindLabel.style.fontSize = '11px';
-    kindLabel.style.padding = '2px 8px';
-    kindLabel.style.borderRadius = '999px';
-    kindLabel.style.background = 'var(--dice-card-kind-bg)';
-    kindLabel.style.color = 'var(--dice-card-kind-fg)';
-    kindLabel.style.fontWeight = '500';
+  const kindLabel = document.createElement('div');
+  kindLabel.setAttribute('data-slot', 'kind');
+  kindLabel.style.cssText =
+    'font-size:10.5px;line-height:1.4;padding:2px 8px;border-radius:999px;background:var(--dice-card-kind-bg);color:var(--dice-card-kind-fg);font-weight:600;white-space:nowrap;flex-shrink:0;';
+  kindLabel.textContent =
+    kind === 'numeric'
+      ? `数值 · ${formatNumericExpressionFromConfig(cfg)}`
+      : `选项 · D${cfg.faces ?? 2}`;
 
-    left.appendChild(diceIcon);
-    left.appendChild(name);
-    left.appendChild(kindLabel);
+  left.appendChild(iconWrap);
+  left.appendChild(name);
+  left.appendChild(kindLabel);
 
-    const rollBtn = document.createElement('button');
-    rollBtn.setAttribute('data-role', 'roll');
-    rollBtn.innerHTML =
-      '<span style="display:inline-flex;align-items:center;gap:4px">' +
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="12" height="12" x="2" y="10" rx="2" ry="2"></rect><path d="m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6"></path><path d="M6 18h.01"></path><path d="M10 14h.01"></path><path d="M15 6h.01"></path><path d="M18 9h.01"></path></svg>' +
-      '掷骰</span>';
-    rollBtn.style.fontSize = '12px';
-    rollBtn.style.fontWeight = '500';
-    rollBtn.style.padding = '4px 10px';
-    rollBtn.style.borderRadius = '6px';
-    rollBtn.style.border = '1px solid var(--dice-card-roll-bg)';
+  // 投掷动画滚动区（仅动画过程中显示，DOM 始终保留，避免重复创建）
+  const rollDisplay = document.createElement('div');
+  rollDisplay.setAttribute('data-slot', 'roll-display');
+  rollDisplay.style.cssText =
+    'display:none;align-items:center;gap:4px;flex-shrink:0;font-size:11px;line-height:1.4;font-family:Consolas, Menlo, monospace;color:var(--dice-card-ink);font-weight:600;padding:2px 8px;border-radius:999px;background:var(--dice-card-kind-bg);white-space:nowrap;';
+  if (styleConfig?.resultText) applyTextStyle(rollDisplay, styleConfig.resultText);
+
+  const rollEmoji = document.createElement('span');
+  rollEmoji.setAttribute('data-slot', 'roll-emoji');
+  rollEmoji.style.cssText = 'display:inline-flex;align-items:center;';
+  rollEmoji.innerHTML = DICE_ICON_SVG.replace('width="15" height="15"', 'width="13" height="13"');
+
+  const rollNumber = document.createElement('span');
+  rollNumber.setAttribute('data-slot', 'roll-number');
+  rollNumber.style.cssText = 'min-width:46px;text-align:right;';
+
+  rollDisplay.appendChild(rollEmoji);
+  rollDisplay.appendChild(rollNumber);
+
+  // 右侧按钮组（编辑 + 掷骰；已投掷后按钮变为禁用态，保持原有尺寸）
+  const rightBtns = document.createElement('div');
+  rightBtns.style.cssText = 'display:flex;align-items:center;gap:6px;flex-shrink:0;';
+
+  const editBtn = document.createElement('button');
+  editBtn.type = 'button';
+  editBtn.setAttribute('data-role', 'edit');
+  editBtn.className = 'anke-dice-edit-btn';
+  editBtn.title = '编辑骰子配置';
+  editBtn.setAttribute('aria-label', '编辑骰子配置');
+  editBtn.innerHTML = EDIT_ICON_SVG;
+  editBtn.style.cssText =
+    'width:28px;height:28px;padding:0;border-radius:8px;border:1px solid var(--dice-card-border);background:transparent;color:var(--dice-card-ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;';
+  editBtn.addEventListener('mouseenter', () => {
+    editBtn.style.background = 'var(--bg-hover)';
+  });
+  editBtn.addEventListener('mouseleave', () => {
+    editBtn.style.background = 'transparent';
+  });
+
+  const rollBtn = document.createElement('button');
+  rollBtn.type = 'button';
+  rollBtn.setAttribute('data-role', 'roll');
+  rollBtn.className = 'anke-dice-roll-btn';
+  rollBtn.style.cssText =
+    'height:28px;min-width:72px;padding:0 12px;border-radius:999px;border:1px solid var(--dice-card-roll-bg);font-size:12px;line-height:1.2;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:4px;flex-shrink:0;white-space:nowrap;user-select:none;';
+  if (rolled) {
+    rollBtn.disabled = true;
+    rollBtn.title = '已投掷，不能再次投掷';
+    rollBtn.setAttribute('aria-disabled', 'true');
+    rollBtn.style.background = 'var(--dice-card-kind-bg)';
+    rollBtn.style.borderColor = 'var(--dice-card-border)';
+    rollBtn.style.color = 'var(--dice-card-kind-fg)';
+    rollBtn.style.cursor = 'default';
+    rollBtn.style.boxShadow = 'none';
+    rollBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px">${CHECK_ICON_SVG}已投掷</span>`;
+  } else {
+    rollBtn.title = '掷骰';
     rollBtn.style.background = 'var(--dice-card-roll-bg)';
     rollBtn.style.color = 'var(--text-on-accent)';
     rollBtn.style.cursor = 'pointer';
-    rollBtn.style.userSelect = 'none';
+    rollBtn.style.boxShadow = '0 2px 2px var(--dice-card-border)';
+    rollBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px">${DICE_ICON_SVG.replace('width="15" height="15"', 'width="13" height="13"')}掷骰</span>`;
     rollBtn.addEventListener('mouseenter', () => {
       rollBtn.style.background = 'var(--dice-card-roll-hover)';
       rollBtn.style.borderColor = 'var(--dice-card-roll-hover)';
@@ -179,202 +219,148 @@ export function renderDiceCard(block: HTMLElement): void {
       rollBtn.style.background = 'var(--dice-card-roll-bg)';
       rollBtn.style.borderColor = 'var(--dice-card-roll-bg)';
     });
-
-    head.appendChild(left);
-
-    // 需求4:右侧按钮组(编辑 + 掷骰)
-    const rightBtns = document.createElement('div');
-    rightBtns.style.display = 'flex';
-    rightBtns.style.alignItems = 'center';
-    rightBtns.style.gap = '6px';
-
-    // 需求4:编辑按钮(hover dice-card 时显示)
-    const editBtn = document.createElement('button');
-    editBtn.setAttribute('data-role', 'edit');
-    editBtn.innerHTML =
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>';
-    editBtn.title = '编辑骰子配置';
-    editBtn.style.fontSize = '12px';
-    editBtn.style.padding = '4px 8px';
-    editBtn.style.borderRadius = '6px';
-    editBtn.style.border = '1px solid var(--dice-card-border)';
-    editBtn.style.background = 'transparent';
-    editBtn.style.color = 'var(--dice-card-ink)';
-    editBtn.style.cursor = 'pointer';
-    editBtn.style.userSelect = 'none';
-    editBtn.style.opacity = '0';
-    editBtn.style.transition = 'opacity 0.15s';
-    editBtn.addEventListener('mouseenter', () => {
-      editBtn.style.background = 'var(--bg-hover)';
-    });
-    editBtn.addEventListener('mouseleave', () => {
-      editBtn.style.background = 'transparent';
-    });
-
-    rightBtns.appendChild(editBtn);
-    rightBtns.appendChild(rollBtn);
-    head.appendChild(rightBtns);
-
-    // 滚动展示区（投掷动画时显示，投后隐藏；DOM 始终保留，避免重复创建）
-    const rollDisplay = document.createElement('div');
-    rollDisplay.setAttribute('data-slot', 'roll-display');
-    rollDisplay.style.display = 'none';
-    rollDisplay.style.alignItems = 'center';
-    rollDisplay.style.gap = '6px';
-    rollDisplay.style.fontSize = '12px';
-    rollDisplay.style.fontFamily = 'Consolas, Menlo, monospace';
-    rollDisplay.style.color = 'var(--dice-card-ink)';
-    rollDisplay.style.fontWeight = '500';
-
-    const rollEmoji = document.createElement('span');
-    rollEmoji.setAttribute('data-slot', 'roll-emoji');
-    rollEmoji.innerHTML =
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="12" height="12" x="2" y="10" rx="2" ry="2"></rect><path d="m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6"></path><path d="M6 18h.01"></path><path d="M10 14h.01"></path><path d="M15 6h.01"></path><path d="M18 9h.01"></path></svg>';
-    rollEmoji.style.display = 'inline-block';
-
-    const rollNumber = document.createElement('span');
-    rollNumber.setAttribute('data-slot', 'roll-number');
-    rollNumber.style.minWidth = '52px';
-    rollNumber.style.textAlign = 'right';
-
-    rollDisplay.appendChild(rollEmoji);
-    rollDisplay.appendChild(rollNumber);
-    // 需求4:应用用户配置的骰子点数文本样式(覆盖默认)
-    if (styleConfig?.resultText) applyTextStyle(rollDisplay, styleConfig.resultText);
-    head.appendChild(rollDisplay);
-
-    block.appendChild(head);
-
-    // 选项区
-    const options = document.createElement('div');
-    options.setAttribute('data-slot', 'options');
-    options.style.marginTop = '8px';
-    options.style.display = 'flex';
-    options.style.flexDirection = 'column';
-    options.style.gap = '4px';
-    block.appendChild(options);
-
-    // 结果区：浅底 + 左侧色条（与引用块视觉呼应）
-    const result = document.createElement('div');
-    result.setAttribute('data-slot', 'result');
-    result.style.marginTop = '10px';
-    result.style.padding = '10px 12px';
-    result.style.background = 'var(--dice-card-kind-bg)';
-    result.style.borderLeft = '3px solid var(--dice-card-accent)';
-    result.style.borderRadius = 'var(--radius-sm)';
-    result.style.color = 'var(--dice-card-kind-fg)';
-    result.style.fontSize = '12px';
-    result.style.display = 'none';
-    block.appendChild(result);
   }
 
-  // 填值：名称
-  const finalNameEl = block.querySelector<HTMLElement>('[data-slot="name"]');
-  if (finalNameEl) finalNameEl.textContent = cfg.name || '';
+  rightBtns.appendChild(editBtn);
+  rightBtns.appendChild(rollBtn);
 
-  // 填值：类型标签
-  const finalKindEl = block.querySelector<HTMLElement>('[data-slot="kind"]');
-  if (finalKindEl) {
-    finalKindEl.textContent =
-      kind === 'numeric'
-        ? `数值 · ${formatNumericExpressionFromConfig(cfg)}`
-        : `选项 · D${cfg.faces ?? 2}`;
-  }
+  head.appendChild(left);
+  head.appendChild(rollDisplay);
+  head.appendChild(rightBtns);
+  block.appendChild(head);
 
-  // 一次性约束：已投掷过 → 隐藏掷骰按钮（投掷动画结束后保持隐藏）
-  const finalRollBtn = block.querySelector<HTMLButtonElement>('button[data-role="roll"]');
-  if (finalRollBtn) {
-    finalRollBtn.style.display = lastResult ? 'none' : '';
-  }
-
-  // 填值：选项（仅选项骰子）
-  const finalOptionsEl = block.querySelector<HTMLElement>('[data-slot="options"]');
-  if (finalOptionsEl) {
-    finalOptionsEl.innerHTML = '';
-    if (kind === 'option') {
-      const opts: any[] = cfg.options || [];
-      const hitId: string | null = lastResult?.hitOptionId || null;
-      opts.forEach((opt) => {
-        const row = document.createElement('div');
-        row.setAttribute('data-option-id', opt.id);
-        row.style.display = 'flex';
-        row.style.alignItems = 'center';
-        row.style.gap = '8px';
-        row.style.padding = '3px 6px';
-        row.style.borderRadius = '6px';
-        if (hitId && opt.id === hitId) {
-          row.style.background = 'var(--dice-card-hit-bg)';
-          row.style.color = 'var(--dice-card-hit-fg)';
-          row.style.fontWeight = '600';
-          row.style.border = '1px solid var(--dice-card-hit-border)';
-          row.classList.add('anke-dice-hit');
-          // 需求4:应用用户配置的选中选项文本样式(覆盖默认)
-          if (styleConfig?.selectedOption) applyTextStyle(row, styleConfig.selectedOption);
-        } else {
-          row.style.background = 'var(--dice-card-bg)';
-          row.style.color = 'var(--dice-card-ink)';
-          // 需求4:应用用户配置的未选中选项文本样式(覆盖默认)
-          if (styleConfig?.unselectedOption) applyTextStyle(row, styleConfig.unselectedOption);
-        }
-        const val = document.createElement('span');
-        val.textContent = opt.displayValue || '';
-        val.style.fontSize = '11px';
-        val.style.fontFamily = 'Consolas, Menlo, monospace';
-        val.style.padding = '1px 6px';
-        val.style.borderRadius = '4px';
-        val.style.background = hitId && opt.id === hitId ? 'var(--dice-card-roll-hover)' : 'var(--dice-card-kind-bg)';
-        val.style.color = hitId && opt.id === hitId ? 'var(--text-on-accent)' : 'var(--dice-card-kind-fg)';
-        val.style.fontWeight = '600';
-        val.style.minWidth = '36px';
-        val.style.textAlign = 'center';
-
-        const content = document.createElement('span');
-        content.textContent = opt.content || '';
-        content.style.fontSize = '12px';
-        content.style.flex = '1';
-
-        row.appendChild(val);
-        row.appendChild(content);
-        finalOptionsEl.appendChild(row);
-      });
-    }
-  }
-
-  // 填值：结果
-  const finalResultEl = block.querySelector<HTMLElement>('[data-slot="result"]');
-  if (finalResultEl) {
-    // 幂等重设结果区样式：旧卡片（由旧版本创建）在下次渲染时升级到新色条样式
-    finalResultEl.style.borderLeft = '3px solid var(--dice-card-accent)';
-    finalResultEl.style.borderRadius = 'var(--radius-sm)';
-    if (!lastResult) {
-      finalResultEl.style.display = 'none';
-      finalResultEl.textContent = '';
-    } else {
-      finalResultEl.style.display = 'block';
-      const headText = lastResult.displayText || '';
-      let bodyText = '';
-      if (lastResult.kind === 'option') {
-        bodyText = lastResult.hitOptionContent
-          ? `命中：${lastResult.hitOptionContent}`
-          : '未命中任何选项';
+  // ---------- 选项区（仅选项骰子） ----------
+  const options = document.createElement('div');
+  options.setAttribute('data-slot', 'options');
+  options.style.cssText =
+    kind === 'option'
+      ? 'margin-top:10px;display:flex;flex-direction:column;gap:6px;'
+      : 'display:none;';
+  if (kind === 'option') {
+    const opts: any[] = cfg.options || [];
+    const hitId: string | null = lastResult?.hitOptionId || null;
+    opts.forEach((opt) => {
+      const isHit = !!hitId && opt.id === hitId;
+      const row = document.createElement('div');
+      row.setAttribute('data-option-id', opt.id);
+      row.style.cssText = [
+        'display:flex',
+        'align-items:center',
+        'gap:8px',
+        'padding:6px 8px',
+        'min-height:32px',
+        'box-sizing:border-box',
+        'border-radius:8px',
+        'border:1px solid transparent',
+        'line-height:1.45',
+      ].join(';');
+      if (isHit) {
+        row.style.background = 'var(--dice-card-hit-bg)';
+        row.style.color = 'var(--dice-card-hit-fg)';
+        row.style.fontWeight = '600';
+        row.style.borderColor = 'var(--dice-card-hit-border)';
+        row.classList.add('anke-dice-hit');
+        if (styleConfig?.selectedOption) applyTextStyle(row, styleConfig.selectedOption);
       } else {
-        bodyText = `结果：${lastResult.total}`;
+        row.style.background = 'var(--bg-card)';
+        row.style.color = 'var(--dice-card-ink)';
+        if (styleConfig?.unselectedOption) applyTextStyle(row, styleConfig.unselectedOption);
       }
-      finalResultEl.innerHTML = '';
-      const headDiv = document.createElement('div');
-      headDiv.style.fontFamily = 'Consolas, Menlo, monospace';
-      headDiv.style.fontSize = '12px';
-      headDiv.style.marginBottom = '4px';
-      // 需求4:应用用户配置的骰子点数文本样式(覆盖默认)
-      if (styleConfig?.resultText) applyTextStyle(headDiv, styleConfig.resultText);
-      headDiv.textContent = headText;
-      finalResultEl.appendChild(headDiv);
 
-      const bodyDiv = document.createElement('div');
-      bodyDiv.textContent = bodyText;
-      finalResultEl.appendChild(bodyDiv);
+      const val = document.createElement('span');
+      val.textContent = opt.displayValue || '';
+      val.style.cssText = [
+        'display:inline-flex',
+        'align-items:center',
+        'justify-content:center',
+        'min-width:42px',
+        'padding:2px 8px',
+        'border-radius:6px',
+        'font-size:11px',
+        'line-height:1.4',
+        'font-family:Consolas, Menlo, monospace',
+        'font-weight:700',
+        'flex-shrink:0',
+        'box-sizing:border-box',
+      ].join(';');
+      val.style.background = isHit ? 'var(--dice-card-roll-bg)' : 'var(--dice-card-kind-bg)';
+      val.style.color = isHit ? 'var(--text-on-accent)' : 'var(--dice-card-kind-fg)';
+
+      const content = document.createElement('span');
+      content.textContent = opt.content || '';
+      content.style.cssText =
+        'font-size:12.5px;line-height:1.45;flex:1;min-width:0;word-break:break-word;';
+
+      row.appendChild(val);
+      row.appendChild(content);
+      options.appendChild(row);
+    });
+  }
+  block.appendChild(options);
+
+  // ---------- 结果区（投掷前后始终渲染，固定最小高度，保持卡片大小一致） ----------
+  const result = document.createElement('div');
+  result.setAttribute('data-slot', 'result');
+  result.setAttribute('data-state', rolled ? 'rolled' : 'idle');
+  result.style.cssText = [
+    'margin-top:10px',
+    'padding:9px 12px',
+    'min-height:60px',
+    'box-sizing:border-box',
+    'display:flex',
+    'flex-direction:column',
+    'justify-content:center',
+    'background:var(--dice-card-kind-bg)',
+    'border-left:3px solid var(--dice-card-accent)',
+    'border-radius:8px',
+    'color:var(--dice-card-kind-fg)',
+    'font-size:12px',
+  ].join(';');
+
+  const headDiv = document.createElement('div');
+  headDiv.setAttribute('data-slot', 'result-head');
+  headDiv.style.cssText =
+    'font-family:Consolas, Menlo, monospace;font-size:12px;line-height:1.45;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+  if (styleConfig?.resultText) applyTextStyle(headDiv, styleConfig.resultText);
+
+  const bodyDiv = document.createElement('div');
+  bodyDiv.setAttribute('data-slot', 'result-body');
+  bodyDiv.style.cssText =
+    'font-size:12px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+
+  if (rolled) {
+    let fallbackHead = '';
+    if (kind === 'option') {
+      fallbackHead = `ROLL 1d${Math.max(1, Math.floor(cfg.faces ?? 2))}=${lastResult.total}`;
+    } else if (cfg.expression) {
+      fallbackHead = `ROLL ${cfg.expression}=${lastResult.total}`;
+    } else {
+      fallbackHead = `ROLL ${formatNumericExpressionFromConfig(cfg)}=${lastResult.total}`;
+    }
+    headDiv.textContent = lastResult.displayText || fallbackHead;
+    if (lastResult.kind === 'option') {
+      bodyDiv.textContent = lastResult.hitOptionContent
+        ? `命中：${lastResult.hitOptionContent}`
+        : '未命中任何选项';
+    } else {
+      bodyDiv.textContent = `结果：${lastResult.total}`;
+    }
+  } else {
+    // 投掷前占位：与投掷后结构、行数一致，卡片高度不跳动
+    if (kind === 'option') {
+      headDiv.textContent = `ROLL 1d${Math.max(1, Math.floor(cfg.faces ?? 2))}=?`;
+      bodyDiv.textContent = '等待投掷…';
+    } else if (cfg.expression) {
+      headDiv.textContent = `ROLL ${cfg.expression}=?`;
+      bodyDiv.textContent = '尚未投掷';
+    } else {
+      headDiv.textContent = `ROLL ${formatNumericExpressionFromConfig(cfg)}=?`;
+      bodyDiv.textContent = '尚未投掷';
     }
   }
+  result.appendChild(headDiv);
+  result.appendChild(bodyDiv);
+  block.appendChild(result);
 }
 
 /** 把数值骰子的配置格式化为 "3d6+2" 或表达式 */

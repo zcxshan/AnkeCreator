@@ -35,6 +35,10 @@ export interface WorksHeaderProps {
   onImportStory: () => void;
   onToggleBatch: () => void;
   onBatchExport: () => void;
+  onBatchPin: () => void;
+  onBatchDelete: () => void;
+  onSelectAll: () => void;
+  onClearSelection: () => void;
   onFilterChange: (key: WorksFilterKey) => void;
   onFavoriteMenuOpen: (favId: string | null) => void;
   onRenameFavorite: (fav: Favorite) => void;
@@ -64,6 +68,10 @@ export function WorksHeader({
   onImportStory,
   onToggleBatch,
   onBatchExport,
+  onBatchPin,
+  onBatchDelete,
+  onSelectAll,
+  onClearSelection,
   onFilterChange,
   onFavoriteMenuOpen,
   onRenameFavorite,
@@ -170,9 +178,15 @@ export function WorksHeader({
                   {menuItem('trash', `回收站${trashCount > 0 ? `(${trashCount})` : ''}`, onOpenTrash)}
                   {menuItem('plus', '新建安科', onNewStory)}
                   {menuItem('download', '导入作品', onImportStory)}
-                  {menuItem('box', batchMode ? '取消批量' : '批量导出', onToggleBatch)}
+                  {menuItem('box', batchMode ? '退出批量选择' : '批量选择作品', onToggleBatch)}
+                  {batchMode && menuItem('check', '全选当前列表', onSelectAll)}
+                  {batchMode && menuItem('x', '取消全选', onClearSelection)}
                   {batchMode &&
                     menuItem('upload', `导出选中 (${selectedCount})`, onBatchExport)}
+                  {batchMode &&
+                    menuItem('check', '批量置顶', onBatchPin)}
+                  {batchMode &&
+                    menuItem('trash', '批量移至回收站', onBatchDelete, true)}
                 </div>
               </>
             )}
@@ -203,23 +217,66 @@ export function WorksHeader({
               onClick={onToggleBatch}
               aria-pressed={batchMode}
             >
-              <Icon name="box" size={12} /> {batchMode ? '取消批量' : '批量导出'}
+              <Icon name="box" size={12} /> {batchMode ? '退出批量选择' : '批量选择作品'}
             </button>
-            {batchMode && (
-              <button
-                className="an-btn an-btn--sm an-btn--sky"
-                onClick={onBatchExport}
-                disabled={selectedCount === 0}
-              >
-                <Icon name="upload" size={12} /> 导出选中 ({selectedCount})
-              </button>
-            )}
             <button className="an-btn an-btn--sm an-btn--pink" onClick={onNewStory}>
               <Icon name="plus" size={14} /> 新建安科
             </button>
           </div>
         )}
       </div>
+
+      {/* 批量选择操作条：进入批量模式后始终可见 */}
+      {batchMode && (
+        <div
+          style={{
+            maxWidth: 1180,
+            margin: '0 auto',
+            padding: isCapacitor ? '0 14px 10px' : '0 24px 10px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            flexWrap: 'wrap',
+          }}
+        >
+          <span className="an-badge">已选 {selectedCount} 项</span>
+          <span style={{ fontSize: 12, color: 'var(--an-ink-soft)' }}>
+            点击卡片勾选 / 取消；拖动任意已选卡片可整组移动排序
+          </span>
+          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <button className="an-pill" onClick={onSelectAll} title="全选当前列表中的作品">
+              <Icon name="check" size={12} /> 全选
+            </button>
+            <button className="an-pill" onClick={onClearSelection} title="取消全部选择">
+              <Icon name="x" size={12} /> 取消全选
+            </button>
+            <button
+              className="an-btn an-btn--sm an-btn--sky"
+              onClick={onBatchExport}
+              disabled={selectedCount === 0}
+            >
+              <Icon name="upload" size={12} /> 批量导出 ({selectedCount})
+            </button>
+            <button
+              className="an-btn an-btn--sm an-btn--mint"
+              onClick={onBatchPin}
+              disabled={selectedCount === 0}
+              title="将选中的作品全部置顶"
+            >
+              <Icon name="check" size={12} /> 批量置顶
+            </button>
+            <button
+              className="an-btn an-btn--sm an-btn--ghost"
+              onClick={onBatchDelete}
+              disabled={selectedCount === 0}
+              style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }}
+              title="将选中的作品移至回收站"
+            >
+              <Icon name="trash" size={12} /> 批量删除
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 筛选胶囊 + 搜索 */}
       <div

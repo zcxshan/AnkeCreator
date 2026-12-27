@@ -113,11 +113,19 @@ function debounce(fn: () => void, ms: number): { run: () => void; cancel: () => 
 /** 图片块基础内联样式（与 imageBlock.ts insertImageBlock 一致） */
 function applyImageBlockStyles(block: HTMLElement): void {
   block.style.display = 'block'
+  block.style.position = 'relative'
   block.style.margin = '2px 4px'
   block.style.verticalAlign = 'middle'
   block.style.outline = 'none'
   block.style.userSelect = 'auto'
   block.style.cursor = 'grab'
+}
+
+/** 判断图片是否为本地来源（本地图库 local://、file://、Windows 路径或内嵌数据） */
+function isLocalImageSource(src: string): boolean {
+  const s = (src || '').trim()
+  if (!s) return false
+  return /^(local:|file:|data:image\/|[a-zA-Z]:[\\/]|\\\\)/i.test(s)
 }
 
 /** 图片内联样式：按 NGA 尺寸预设推导（与 insertImageBlock / setImageBlockSize 一致） */
@@ -306,6 +314,39 @@ class ImageBlockNodeView implements NodeView {
     if (attrs.alt != null) img.setAttribute('alt', String(attrs.alt))
     const original = String(attrs.dataOriginalSrc ?? src)
     img.setAttribute('data-original-src', original)
+    // 本地来源图片在编辑区左上角显示「本地」标记（瞬态 UI，不写入正文数据）
+    const isLocal = isLocalImageSource(src) || isLocalImageSource(original)
+    let sourceBadge = block.querySelector<HTMLElement>('[data-role="image-source-badge"]')
+    if (isLocal) {
+      if (!sourceBadge) {
+        sourceBadge = document.createElement('span')
+        sourceBadge.setAttribute('data-role', 'image-source-badge')
+        sourceBadge.setAttribute('contenteditable', 'false')
+        sourceBadge.title = '本地图片（保存在本机，不随作品链接分享）'
+        sourceBadge.textContent = '本地'
+        sourceBadge.style.cssText = [
+          'position:absolute',
+          'top:6px',
+          'left:6px',
+          'z-index:4',
+          'pointer-events:none',
+          'padding:1px 7px',
+          'border-radius:999px',
+          'background:var(--an-pink, #ff7eb6)',
+          'color:#fff',
+          'border:1px solid var(--an-ink, #2b2b2b)',
+          'font-size:10px',
+          'font-weight:700',
+          'line-height:1.5',
+          'box-shadow:0 1px 0 var(--an-ink, #2b2b2b)',
+          'letter-spacing:0.02em',
+          'user-select:none',
+        ].join(';')
+        block.appendChild(sourceBadge)
+      }
+    } else if (sourceBadge) {
+      sourceBadge.remove()
+    }
     if (attrs.dataName != null) img.setAttribute('data-name', String(attrs.dataName))
     else img.removeAttribute('data-name')
     // 旧文档里的内联 onerror 会直接插入「加载失败」占位，和我们的兜底监听重复触发；
@@ -425,7 +466,10 @@ class ImageBlockNodeView implements NodeView {
 function rollDiceInCard(block: HTMLElement, commit: (payload: DiceBlockPayloadV2) => void): void {
   const { payload } = getDicePayload(block)
   if (!payload || !payload.config) return
+  // 已投掷的骰子不允许再次投掷；动画进行中也不允许重复触发
   if (payload.lastResult) return
+  if (block.dataset.rolling === 'true') return
+  block.dataset.rolling = 'true'
 
   const cfg: any = payload.config
   const rollBtn = block.querySelector<HTMLButtonElement>('button[data-role="roll"]')
@@ -438,12 +482,13 @@ function rollDiceInCard(block: HTMLElement, commit: (payload: DiceBlockPayloadV2
   block.classList.add('anke-dice-shaking')
   window.setTimeout(() => block.classList.remove('anke-dice-shaking'), 350)
 
-  if (rollBtn) rollBtn.classList.add('anke-dice-btn-press')
+  if (rollBtn) {
+    rollBtn.disabled = true
+    rollBtn.style.cursor = 'default'
+    rollBtn.classList.add('anke-dice-btn-press')
+  }
   window.setTimeout(() => {
-    if (rollBtn) {
-      rollBtn.classList.remove('anke-dice-btn-press')
-      rollBtn.style.display = 'none'
-    }
+    if (rollBtn) rollBtn.classList.remove('anke-dice-btn-press')
   }, 180)
 
   if (rollDisplay) {
@@ -481,6 +526,7 @@ function rollDiceInCard(block: HTMLElement, commit: (payload: DiceBlockPayloadV2
     }
     if (rollEmoji) rollEmoji.classList.remove('anke-dice-spin')
     if (rollNumber) rollNumber.textContent = ''
+    delete block.dataset.rolling
 
     setDicePayload(block, nextPayload)
     renderDiceCard(block)
@@ -775,6 +821,9 @@ class CollapseBlockNodeView implements NodeView {
     const titleEl = document.createElement('span')
     titleEl.className = 'collapse-title'
     titleEl.setAttribute('contenteditable', 'true')
+    titleEl.setAttribute('data-placeholder', '折叠标题（点击编辑）')
+    titleEl.setAttribute('title', '点击编辑折叠块标题')
+    titleEl.setAttribute('aria-label', '折叠块标题')
     Object.assign(titleEl.style, {
       outline: 'none',
       flex: '1',

@@ -204,16 +204,18 @@ export async function createCharacterVariant(data: NewCharacterVariant): Promise
     character_id: data.character_id,
     name: data.name,
     url: data.url,
+    category: (data.category || '').trim() || undefined,
     order_index: idx,
     created_at: now,
     updated_at: now,
   }
   runSQL(
-    'INSERT INTO character_variants (id, character_id, name, url, order_index, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO character_variants (id, character_id, name, url, category, order_index, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     row.id,
     row.character_id,
     row.name,
     row.url,
+    row.category ?? null,
     row.order_index,
     row.created_at,
     row.updated_at,
@@ -223,7 +225,7 @@ export async function createCharacterVariant(data: NewCharacterVariant): Promise
 
 export async function createCharacterVariantsBatch(
   characterId: string,
-  items: { name?: string; url: string }[],
+  items: { name?: string; url: string; category?: string }[],
 ): Promise<CharacterVariant[]> {
   if (window.dbAPI) {
     return window.dbAPI.createCharacterVariantsBatch(characterId, items)
@@ -243,16 +245,18 @@ export async function createCharacterVariantsBatch(
       character_id: characterId,
       name: (it.name || '差分').trim(),
       url: it.url || '',
+      category: (it.category || '').trim() || undefined,
       order_index: order++,
       created_at: now,
       updated_at: now,
     }
     runSQL(
-      'INSERT INTO character_variants (id, character_id, name, url, order_index, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO character_variants (id, character_id, name, url, category, order_index, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       row.id,
       row.character_id,
       row.name,
       row.url,
+      row.category ?? null,
       row.order_index,
       row.created_at,
       row.updated_at,
@@ -264,7 +268,7 @@ export async function createCharacterVariantsBatch(
 
 export async function updateCharacterVariant(
   id: string,
-  patch: Partial<Pick<CharacterVariant, 'name' | 'url' | 'order_index'>>,
+  patch: Partial<Pick<CharacterVariant, 'name' | 'url' | 'category' | 'order_index'>>,
 ): Promise<CharacterVariant | undefined> {
   if (window.dbAPI) {
     // IPC 层返回 boolean，无法直接获取更新后的数据，使用内存实现

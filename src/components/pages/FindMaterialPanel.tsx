@@ -11,6 +11,7 @@
 // ============================================================
 
 import { useEffect, useState, useCallback } from 'react';
+import { PageLoading } from '../common/LoadingState';
 import {
   listMaterialSites,
   createMaterialSite,
@@ -41,6 +42,28 @@ const INITIAL_FORM = {
   description: '',
 };
 
+/** 已从默认素材列表中移除的外国网站（兼容旧版本已保存的数据，加载时自动过滤） */
+const FOREIGN_MATERIAL_HOSTS = [
+  'unsplash.com',
+  'pexels.com',
+  'pixiv.net',
+  'pixiv.com',
+  'pngtree.com',
+  'flaticon.com',
+  'fonts.google.com',
+  'fontawesome.com',
+  'freesound.org',
+];
+
+function isForeignMaterialSite(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return FOREIGN_MATERIAL_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+  } catch {
+    return false;
+  }
+}
+
 const CATEGORY_COLORS: Record<MaterialCategory, string> = {
   图片: 'var(--tone-info)',
   图标: 'var(--tone-purple)',
@@ -69,7 +92,7 @@ export function FindMaterialPanel() {
     setLoadError(null);
     try {
       const list = await listMaterialSites();
-      setSites(list);
+      setSites(list.filter((s) => !isForeignMaterialSite(s.url)));
     } catch (e) {
       console.error('[FindMaterialPanel] load failed:', e);
       setLoadError((e as Error)?.message || String(e));
@@ -179,12 +202,12 @@ export function FindMaterialPanel() {
 
   return (
     <div
-      className="h-full w-full flex flex-col overflow-hidden"
+      className="h-full min-h-0 w-full flex flex-col overflow-hidden"
       style={{ background: 'var(--an-paper)', color: 'var(--an-ink)' }}
     >
       {/* 工具栏：标题 + 筛选 + 添加按钮 */}
       <div
-        className="flex items-center gap-3 px-6 py-3 flex-wrap"
+        className="shrink-0 flex items-center gap-2 sm:gap-3 px-3 sm:px-6 py-2.5 sm:py-3 flex-wrap"
         style={{ background: 'var(--an-pink-soft)', borderBottom: 'var(--an-line)' }}
       >
         <h2 className="text-base font-bold flex items-center gap-2" style={{ fontFamily: 'var(--an-font-display)', color: 'var(--an-ink)' }}>
@@ -220,8 +243,8 @@ export function FindMaterialPanel() {
         </button>
       </div>
 
-      {/* 列表区 */}
-      <div className="flex-1 overflow-y-auto px-6 py-4">
+      {/* 列表区（独立纵向滚动） */}
+      <div className="flex-1 min-h-0 overflow-y-auto an-scroll-y px-3 sm:px-6 py-4">
         {loadError ? (
           <div role="alert" className="flex flex-col items-center justify-center h-full gap-2">
             <Icon name="alert" size={28} className="text-[var(--tone-danger)]" />
@@ -235,9 +258,7 @@ export function FindMaterialPanel() {
             </button>
           </div>
         ) : loading ? (
-          <div role="status" aria-live="polite" className="flex items-center justify-center h-full">
-            <div className="text-[var(--text-secondary)] text-sm">加载中...</div>
-          </div>
+          <PageLoading compact label="正在加载素材库…" />
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full gap-2">
             <Icon name="inbox" size={32} className="opacity-50" />
@@ -246,7 +267,10 @@ export function FindMaterialPanel() {
             </div>
           </div>
         ) : (
-          <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))' }}>
+          <div
+            className="material-grid grid gap-3"
+            style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))' }}
+          >
             {filtered.map((site) => (
               <div
                 key={site.id}

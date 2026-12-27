@@ -1,3 +1,6 @@
+import { isCapacitor } from './platform'
+import { toDisplaySrc } from './imageStorage'
+
 export type ImageKind = 'empty' | 'data' | 'local' | 'file' | 'relative' | 'remote'
 
 export interface ReadAsDataUrlResult {
@@ -24,6 +27,18 @@ export async function resolveImageSrc(
   if (!src) return { src: '', kind: 'empty', reason: '图片地址为空' }
   if (src.startsWith('data:')) return { src, kind: 'data' }
   if (/^https?:\/\//i.test(src)) return { src, kind: 'remote' }
+
+  // Android（Capacitor）：file:// / local:// 通过 convertFileSrc 映射为 WebView 可访问地址
+  if (isCapacitor) {
+    const display = await toDisplaySrc(src)
+    if (display && display !== src) {
+      return {
+        src: display,
+        kind: src.startsWith('local://') ? 'local' : 'file',
+      }
+    }
+  }
+
   if (src.startsWith('local://')) {
     const normalized = src.startsWith('local:///') ? src : `local:///${src.slice('local://'.length)}`
     const result = await options.readAsDataUrl?.(normalized)

@@ -52,19 +52,18 @@ export function CharacterCard({
   return (
     <div
       onClick={onClick}
-      draggable={isDraggable}
-      onDragStart={isDraggable ? onDragStart : undefined}
+      data-marquee-item="1"
+      data-marquee-id={character.id}
       onDragOver={isDraggable ? onDragOver : undefined}
-      onDragEnd={isDraggable ? onDragEnd : undefined}
       onDrop={isDraggable ? onDrop : undefined}
-      className="group relative rounded-lg border p-3 transition flex flex-col"
+      className="group relative rounded-lg border p-3 transition flex flex-col select-none"
       style={{
         background: bg,
         borderColor,
         color: titleColor,
         borderTopWidth: isDragOver ? 3 : 1,
         borderTopColor: isDragOver ? 'var(--accent)' : borderColor,
-        cursor: isDraggable ? 'grab' : undefined,
+        cursor: 'pointer',
       }}
       onMouseEnter={(e) => {
         if (!isHighlighted) e.currentTarget.style.borderColor = 'var(--accent)';
@@ -93,8 +92,18 @@ export function CharacterCard({
       {/* 拖动 handle（仅当可拖） */}
       {isDraggable && (
         <span
+          data-marquee-ignore="1"
+          draggable
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
+          onDragStart={(e) => {
+            e.stopPropagation();
+            onDragStart?.();
+          }}
+          onDragEnd={(e) => {
+            e.stopPropagation();
+            onDragEnd?.();
+          }}
           style={{
             position: 'absolute',
             top: 6,
@@ -124,6 +133,7 @@ export function CharacterCard({
           <img
             src={character.avatar}
             alt={character.name}
+            draggable={false}
             className="w-full h-full object-cover"
             onError={(e) => {
               (e.currentTarget as HTMLImageElement).style.display = 'none';

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useToastStore } from '../../store/toastStore';
 import { getBgmCandidateUrls, useBgmLibraryStore, type BgmItem } from '../../store/bgmLibraryStore';
+import { fuzzyScoreName } from '../../utils/nameSearch';
 import { Icon } from '../common/Icon';
 
 /** 带前缀/镜像回退的试听条：某个前缀失效时自动换下一个候选地址 */
@@ -39,6 +40,18 @@ export function BgmLibraryPanel({ compact = false, onPick }: BgmLibraryPanelProp
   const showToast = useToastStore((s) => s.showToast);
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filteredItems = useMemo(() => {
+    const kw = searchQuery.trim();
+    if (!kw) return items;
+    return items
+      .map((item) => ({ item, score: fuzzyScoreName(item.name || '', kw) }))
+      .filter((x) => x.score >= 0)
+      .sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name))
+      .map((x) => x.item);
+  }, [items, searchQuery]);
+  const searching = searchQuery.trim().length > 0;
 
   const handleAdd = () => {
     const result = addByUrl(name, url);
@@ -94,13 +107,50 @@ export function BgmLibraryPanel({ compact = false, onPick }: BgmLibraryPanelProp
         </div>
       </div>
 
+      {items.length > 0 && (
+        <div
+          className="flex items-center gap-1.5 px-2 py-1"
+          style={{
+            background: 'var(--an-card)',
+            border: '2px solid var(--an-ink)',
+            borderRadius: 'var(--an-radius-sm)',
+          }}
+        >
+          <Icon name="search" size={13} />
+          <input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="按名称搜索 BGM"
+            className="flex-1 min-w-0 bg-transparent text-[12px] outline-none text-[var(--an-ink)]"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery('')}
+              className="text-[var(--an-ink-soft)] text-[12px] shrink-0"
+              aria-label="清空搜索"
+            >
+              ✕
+            </button>
+          )}
+        </div>
+      )}
+
       {items.length === 0 ? (
         <div className="text-center text-xs text-[var(--an-ink-faint)] py-6">
           还没有 BGM，先添加一个 URL 吧
         </div>
+      ) : filteredItems.length === 0 ? (
+        <div className="text-center text-xs text-[var(--an-ink-faint)] py-6">
+          没有匹配的 BGM
+        </div>
       ) : (
         <div className="space-y-2">
-          {items.map((item) => (
+          {searching && (
+            <div className="text-[11px] text-[var(--an-ink-faint)] px-0.5">
+              匹配 {filteredItems.length} / {items.length} 条
+            </div>
+          )}
+          {filteredItems.map((item) => (
             <div
               key={item.id}
               className="p-2"

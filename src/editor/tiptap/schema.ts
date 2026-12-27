@@ -773,7 +773,8 @@ export function createAnkeExtensions(): Extensions {
     // 决定内部 <img>（inline-block）在整行中的位置（对应旧内核
     // setImageBlockAlign 改父容器 text-align 的行为）。
     TextAlign.configure({ types: ['paragraph', 'imageBlock'] }),
-    Placeholder.configure({ placeholder: '' }),
+    // 空文档占位符渲染在首个段落内部（与光标同一行），点占位文字即可从最前面开始输入
+    Placeholder.configure({ placeholder: '开始写作…' }),
 
     // 撤销 / 重做（开源内核）
     AnkeUndoRedo,

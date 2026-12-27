@@ -1,6 +1,8 @@
-import type { DragEvent } from 'react';
+import { useRef, type DragEvent } from 'react';
 import { Icon } from '../common/Icon';
+import { LoadingSpinner } from '../common/LoadingState';
 import { WorkCard, type WorkSummary } from '../common/WorkCard';
+import { useMarqueeSelection, MarqueeOverlay } from '../common/useMarqueeSelection';
 
 // ========== 作品列表页的展示型区块（贴纸手账风） ==========
 // 仅负责渲染；所有状态与副作用仍由 WorksListPage 持有。
@@ -55,7 +57,7 @@ export function WorksLoadingState() {
       role="status"
       aria-live="polite"
     >
-      <Icon name="hourglass" size={32} />
+      <LoadingSpinner size={30} />
       <span>正在加载作品列表…</span>
     </div>
   );
@@ -251,6 +253,7 @@ export interface WorksGridViewProps {
   batchMode: boolean;
   selectedIds: Set<string>;
   onToggleSelect: (id: string) => void;
+  onMarqueeSelect: (ids: string[], additive: boolean) => void;
   dragId: string | null;
   dragOverId: string | null;
   onDragStart: (e: DragEvent<HTMLDivElement>) => void;
@@ -274,6 +277,7 @@ export function WorksGridView({
   batchMode,
   selectedIds,
   onToggleSelect,
+  onMarqueeSelect,
   dragId,
   dragOverId,
   onDragStart,
@@ -291,12 +295,22 @@ export function WorksGridView({
   onExportEpub,
   onReader,
 }: WorksGridViewProps) {
+  const { rect: marqueeRect, containerRef: gridRef } = useMarqueeSelection<HTMLDivElement>({
+    enabled: batchMode && works.length > 0,
+    allowFromItem: false,
+    onMarquee: onMarqueeSelect,
+  });
+
   return (
+    <>
     <div
+      ref={gridRef}
+      data-works-grid="1"
       style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))',
         gap: 18,
+        paddingBottom: 64,
       }}
       onDragStart={onDragStart}
       onDragOver={onDragOver}
@@ -309,6 +323,8 @@ export function WorksGridView({
         return (
           <div
             key={work.id}
+            data-marquee-item="1"
+            data-marquee-id={work.id}
             style={{
               position: 'relative',
               borderRadius: 20,
@@ -369,5 +385,7 @@ export function WorksGridView({
         );
       })}
     </div>
+    <MarqueeOverlay rect={marqueeRect} />
+    </>
   );
 }

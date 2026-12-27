@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NGA 图床上传工具（独立版）</title>
+<style>
+  :root {
+    --paper: #fbf6ee;
+    --paper2: #f3ead9;
+    --card: #fffdf8;
+    --ink: #2a2233;
+    --ink-soft: #6b6175;
+    --pink: #ffb7cf;
+    --pink-soft: #ffe3ec;
+    --sky-soft: #dff1fb;
+    --ok: #1a7f4b;
+    --ok-bg: #e4f6ec;
+    --err: #b42318;
+    --err-bg: #fde8e6;
+    --warn: #9a6700;
+    --warn-bg: #fff4d6;
+    --border: #2a2233;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+    background:
+      radial-gradient(circle at 8% 0%, rgba(255, 183, 207, 0.35), transparent 40%),
+      radial-gradient(circle at 96% 12%, rgba(173, 220, 250, 0.35), transparent 42%),
+      var(--paper);
+    color: var(--ink);
+    min-height: 100vh;
+    padding: 20px 16px 48px;
+    line-height: 1.55;
+    font-size: 14px;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  header { margin-bottom: 16px; }
+  h1 {
+    margin: 0 0 4px;
+    font-size: 24px;
+    letter-spacing: 0.5px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .subtitle { color: var(--ink-soft); font-size: 13px; margin: 0; }
+  .card {
+    background: var(--card);
+    border: 2px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 14px;
+    box-shadow: 3px 3px 0 rgba(42, 34, 51, 0.14);
+  }
+  .card h2 {
+    margin: 0 0 10px;
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    border: 1.5px solid var(--border);
+    background: var(--paper2);
+    white-space: nowrap;
+  }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); border-color: #8fd3ab; }
+  .badge.err { background: var(--err-bg); color: var(--err); border-color: #eba59e; }
+  .badge.warn { background: var(--warn-bg); color: var(--warn); border-color: #e5c36a; }
+  label.field { display: block; margin-bottom: 10px; }
+  .field-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .field-hint { font-weight: 400; color: var(--ink-soft); font-size: 11.5px; }
+  .fixed-thread {
+    padding: 7px 9px;
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    background: var(--paper2);
+    font-family: Consolas, monospace;
+    font-size: 12.5px;
+    word-break: break-all;
+  }
+  .fixed-thread a { color: var(--ink); }
+  textarea, input[type="text"] {
+    width: 100%;
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--ink);
+    background: #fff;
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 9px;
+    outline: none;
+    resize: vertical;
+  }
+  textarea:focus, input[type="text"]:focus { box-shadow: 0 0 0 3px var(--pink-soft); }
+  textarea { min-height: 46px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .row > * { min-width: 0; }
+  .grow { flex: 1 1 260px; }
+  .checks { display: flex; flex-wrap: wrap; gap: 14px; margin: 8px 0 2px; font-size: 12.5px; }
+  .checks label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+  input[type="checkbox"] { accent-color: #e86f9a; width: 15px; height: 15px; cursor: pointer; }
+  .btn {
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 2px solid var(--border);
+    background: var(--paper2);
+    color: var(--ink);
+    cursor: pointer;
+    transition: transform 0.08s, background 0.15s, opacity 0.15s;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { transform: translateY(-1px); }
+  .btn:active:not(:disabled) { transform: translateY(0); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn.primary { background: var(--pink); }
+  .btn.small { padding: 4px 10px; font-size: 12px; }
+  .btn.danger { background: #fff; color: var(--err); border-color: #c98b84; }
+  .btn.ghost { background: transparent; }
+  .dropzone {
+    border: 2px dashed #b6a9bf;
+    border-radius: 12px;
+    padding: 16px;
+    text-align: center;
+    color: var(--ink-soft);
+    background: rgba(255, 255, 255, 0.6);
+    transition: background 0.15s, border-color 0.15s;
+    cursor: pointer;
+  }
+  .dropzone.drag { background: var(--pink-soft); border-color: var(--ink); color: var(--ink); }
+  .dropzone strong { color: var(--ink); }
+  .notice {
+    font-size: 12px;
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin: 8px 0 0;
+    line-height: 1.5;
+  }
+  .notice.warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #e5c36a; }
+  .notice.err { background: var(--err-bg); color: var(--err); border: 1px solid #eba59e; }
+  .notice.ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #8fd3ab; }
+  .notice.info { background: var(--sky-soft); color: #23536e; border: 1px solid #a7d2ea; }
+  .hidden { display: none !important; }
+  .file-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-height: 300px; overflow-y: auto; padding-right: 2px; }
+  .file-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #fff;
+    border: 1.5px solid #d9cfdf;
+    border-radius: 8px;
+    padding: 5px 8px;
+    font-size: 12.5px;
+  }
+  .file-item .fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-item .fsize { color: var(--ink-soft); font-size: 11.5px; flex-shrink: 0; }
+  .status {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .status.pending { background: #efe9f3; color: var(--ink-soft); }
+  .status.uploading { background: var(--warn-bg); color: var(--warn); border-color: #e5c36a; }
+  .status.uploaded { background: var(--ok-bg); color: var(--ok); border-color: #8fd3ab; }
+  .status.error { background: var(--err-bg); color: var(--err); border-color: #eba59e; }
+  .x-btn {
+    border: none; background: transparent; color: var(--ink-soft);
+    cursor: pointer; font-size: 15px; line-height: 1; padding: 0 3px; flex-shrink: 0;
+  }
+  .x-btn:hover { color: var(--err); }
+  .progress { margin-top: 10px; }
+  .progress-bar {
+    height: 8px; border-radius: 999px; background: #eadfe9; overflow: hidden; border: 1px solid #d3c4d6;
+  }
+  .progress-bar > div {
+    height: 100%; width: 0%; background: linear-gradient(90deg, #ff9fbe, #ffc46b); transition: width 0.25s;
+  }
+  .progress-text { font-size: 12px; color: var(--ink-soft); margin-top: 4px; display: flex; justify-content: space-between; gap: 8px; }
+  .result-block { margin-top: 10px; }
+  .result-block .field-title { margin-bottom: 4px; }
+  .mono { font-family: Consolas, "Courier New", monospace; font-size: 12px; }
+  .table-wrap { overflow-x: auto; border: 1.5px solid #d9cfdf; border-radius: 8px; margin-top: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 5px 7px; text-align: left; border-bottom: 1px solid #eee5ee; vertical-align: top; }
+  th { background: var(--paper2); font-weight: 600; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  td.url-cell { word-break: break-all; }
+  .inline-code {
+    font-family: Consolas, monospace; background: var(--paper2);
+    padding: 0 4px; border-radius: 4px; font-size: 11.5px;
+  }
+  footer { color: var(--ink-soft); font-size: 12px; text-align: center; margin-top: 10px; }
+  @media (max-width: 560px) {
+    body { padding: 12px 10px 32px; }
+    h1 { font-size: 20px; }
+    .card { padding: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🖼️ NGA 图床上传工具 <span class="badge" id="relayBadge"><span id="relayDot">●</span> <span id="relayText">检测本地服务…</span></span></h1>
+    <p class="subtitle">独立小工具 · 弹出 NGA 登录窗口（或手动填写 Cookie）→ 批量选择本地图片 → 上传并固定发布到这个 NGA 帖子，返回图片 URL 列表。Cookie 只保存在本机并直接发往 NGA 官方域名。</p>
+  </header>
+
+  <div id="relayNotice" class="notice warn hidden">
+    本地服务未启动。请双击运行 <span class="inline-code">NGA图床上传工具.exe</span>（会自动打开本页）；如果工具已被关闭，请重新启动后刷新本页。
+    <button class="btn small" id="retryRelayBtn" type="button" style="margin-left:6px;">重新检测</button>
+  </div>
+
+  <!-- 1. 登录与目标帖子 -->
+  <section class="card">
+    <h2>① 登录与目标帖子</h2>
+    <label class="field">
+      <div class="field-title">
+        <span>NGA 登录 Cookie</span>
+        <span class="field-hint">可直接用下方登录窗口登录，或手动粘贴包含 ngaPassportUid 与 ngaPassportCid 的 Cookie</span>
+      </div>
+      <div class="row" style="margin-bottom:6px;">
+        <button class="btn small primary" id="ngaLoginBtn" type="button">打开 NGA 登录窗口</button>
+        <button class="btn small ghost hidden" id="ngaLogoutBtn" type="button">退出登录</button>
+        <span class="field-hint" id="ngaLoginStatus">点击按钮弹出登录窗口，登录成功后自动关闭并填入 Cookie</span>
+      </div>
+      <textarea id="cookieInput" rows="2" spellcheck="false" placeholder="ngaPassportUid=123456; ngaPassportCid=xxxxxxxxxxxx; ..."></textarea>
+    </label>
+    <div class="checks">
+      <label><input type="checkbox" id="rememberCookie" /> 记住 Cookie（仅保存在本机浏览器 localStorage）</label>
+    </div>
+
+    <div class="field" style="margin-top:8px;">
+      <div class="field-title">
+        <span>目标帖子（固定）</span>
+        <span class="field-hint">上传完成后固定回复到该帖子</span>
+      </div>
+      <div class="fixed-thread"><a href="https://bbs.nga.cn/read.php?tid=48119302" target="_blank" rel="noreferrer">https://bbs.nga.cn/read.php?tid=48119302</a></div>
+    </div>
+
+    <div class="row">
+      <label class="field grow" style="margin-bottom:0;">
+        <div class="field-title">
+          <span>附加回复文字（可选）</span>
+          <span class="field-hint">会追加在图片 URL 列表之后一起发送到帖子</span>
+        </div>
+        <input type="text" id="extraText" placeholder="例如：安价开放，欢迎参与" />
+      </label>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" id="convertWebp" checked /> 上传前转 webp（减小体积，默认开启）</label>
+      <label><input type="checkbox" id="watermark" /> 添加水印（默认无水印）</label>
+    </div>
+    <div class="row" style="margin-top:8px;">
+      <label class="field grow" style="margin-bottom:0; max-width:260px;">
+        <div class="field-title">
+          <span>每张图片之间的等待时间</span>
+          <span class="field-hint">可设置 1~30 秒，默认 3 秒</span>
+        </div>
+        <div class="row" style="gap:6px;">
+          <input type="number" id="uploadInterval" min="1" max="30" step="1" value="3" style="width:80px;" />
+          <span style="font-size:12px;color:var(--ink-soft);">秒</span>
+        </div>
+      </label>
+    </div>
+  </section>
+
+  <!-- 2. 选择图片 -->
+  <section class="card">
+    <h2>② 选择本地图片 <span class="badge" id="fileCount">未选择</span></h2>
+    <div class="dropzone" id="dropZone">
+      <div><strong>点击选择图片</strong>，或把图片拖到这里（支持批量多选）</div>
+      <div style="font-size:11.5px;margin-top:2px;">支持 png / jpg / jpeg / gif / webp / bmp 等浏览器可读图片</div>
+      <input type="file" id="fileInput" accept="image/*" multiple class="hidden" />
+    </div>
+    <div class="file-list" id="fileList"></div>
+    <div class="row" style="margin-top:10px;">
+      <button class="btn small" id="pickBtn" type="button">选择图片…</button>
+      <button class="btn small ghost" id="clearBtn" type="button">清空列表</button>
+    </div>
+    <div class="notice info">
+      上传规则与安科作者助手保持一致：每张图片上传之间的等待时间可在 <strong>1~30 秒</strong>内自定义（默认 <strong>3 秒</strong>）；全部上传完成后，会自动向目标帖子发送一条回复，正文格式为「<span class="inline-code">以下是上传的图片：</span>」后逐行列出 <span class="inline-code">文件名:https://img.nga.cn/attachments/…</span>（每行末尾仅换行，不加逗号），附件随回复一起提交后图片链接才可访问。
+    </div>
+  </section>
+
+  <!-- 3. 开始上传 -->
+  <section class="card">
+    <h2>③ 上传并发布</h2>
+    <div class="row">
+      <button class="btn primary" id="startBtn" type="button">开始上传并发布</button>
+      <button class="btn danger hidden" id="stopBtn" type="button">停止（当前图片完成后）</button>
+      <span class="field-hint" id="actionHint">提示：请保持本页面与本地服务窗口开启</span>
+    </div>
+    <div class="progress hidden" id="progressBox">
+      <div class="progress-bar"><div id="progressFill"></div></div>
+      <div class="progress-text"><span id="progressText">准备中…</span><span id="progressCount"></span></div>
+    </div>
+    <div id="actionError" class="notice err hidden"></div>
+  </section>
+
+  <!-- 4. 结果 -->
+  <section class="card hidden" id="resultCard">
+    <h2>④ 上传结果</h2>
+    <div id="replyStatus" class="notice info">尚未发布回复</div>
+    <div class="row" style="margin-top:8px;">
+      <button class="btn primary small hidden" id="retryReplyBtn" type="button">重新发送回复</button>
+    </div>
+
+    <div class="result-block">
+      <div class="field-title">
+        <span>图片 URL 列表（每行一个，对应上传成功的图片）</span>
+        <span class="field-hint" id="urlListNote"></span>
+      </div>
+      <textarea id="urlList" class="mono" rows="5" readonly></textarea>
+      <div class="row" style="margin-top:6px;">
+        <button class="btn small" id="copyUrlsBtn" type="button">复制全部 URL</button>
+        <button class="btn small" id="copyReplyBtn" type="button">复制回复正文</button>
+      </div>
+    </div>
+
+    <div class="result-block">
+      <div class="field-title">
+        <span>回复正文（随帖子发送的内容）</span>
+        <span class="field-hint">格式参考安科作者助手：文件名:URL（每行一条，行末不加逗号）</span>
+      </div>
+      <textarea id="replyContent" class="mono" rows="6" readonly></textarea>
+    </div>
+
+    <div class="result-block">
+      <div class="field-title"><span>逐张结果</span></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>文件名</th><th>状态</th><th>URL / 错误</th></tr>
+          </thead>
+          <tbody id="resultsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    独立工具 · 不修改也不依赖安科作者助手项目代码 · 仅监听本机 127.0.0.1
+    <button class="btn small hidden" id="shutdownBtn" type="button" style="margin-left:8px;" title="关闭本地服务并退出工具">退出工具</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const RELAY_PORT = 38471;
+  const API_BASE = location.protocol === 'file:' ? `http://127.0.0.1:${RELAY_PORT}` : '';
+  const MIN_INTERVAL_SEC = 1;
+  const MAX_INTERVAL_SEC = 30;
+  const DEFAULT_INTERVAL_SEC = 3;
+  const LS_KEY = 'nga_uploader_tool_v1';
+  const FIXED_THREAD_URL = 'https://bbs.nga.cn/read.php?tid=48119302';
+
+  const $ = (id) => document.getElementById(id);
+
+  // ---------------- DOM ----------------
+  const el = {
+    relayBadge: $('relayBadge'), relayDot: $('relayDot'), relayText: $('relayText'),
+    relayNotice: $('relayNotice'), retryRelayBtn: $('retryRelayBtn'),
+    cookieInput: $('cookieInput'), rememberCookie: $('rememberCookie'),
+    extraText: $('extraText'), convertWebp: $('convertWebp'), watermark: $('watermark'),
+    uploadInterval: $('uploadInterval'),
+    dropZone: $('dropZone'), fileInput: $('fileInput'), fileList: $('fileList'),
+    fileCount: $('fileCount'), pickBtn: $('pickBtn'), clearBtn: $('clearBtn'),
+    startBtn: $('startBtn'), stopBtn: $('stopBtn'), actionHint: $('actionHint'),
+    progressBox: $('progressBox'), progressFill: $('progressFill'),
+    progressText: $('progressText'), progressCount: $('progressCount'),
+    actionError: $('actionError'),
+    resultCard: $('resultCard'), replyStatus: $('replyStatus'), retryReplyBtn: $('retryReplyBtn'),
+    urlListNote: $('urlListNote'), urlList: $('urlList'), replyContent: $('replyContent'),
+    copyUrlsBtn: $('copyUrlsBtn'), copyReplyBtn: $('copyReplyBtn'), resultsBody: $('resultsBody'),
+    shutdownBtn: $('shutdownBtn'),
+    ngaLoginBtn: $('ngaLoginBtn'), ngaLogoutBtn: $('ngaLogoutBtn'), ngaLoginStatus: $('ngaLoginStatus'),
+  };
+
+  // ---------------- 状态 ----------------
+  let fileEntries = []; // { id, file, status, url, error, attachment, checkCode, imagePath, fileName }
+  let uploading = false;
+  let stopRequested = false;
+  let relayConnected = false;
+  let lastUploadedEntries = [];
+  let lastReplyOk = false;
+  let lastReplyText = '';
+
+  // ---------------- 工具函数 ----------------
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let uidSeq = 0;
+  const nextId = () => `f${Date.now()}_${uidSeq++}`;
+
+  function formatSize(bytes) {
+    if (!Number.isFinite(bytes)) return '';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+  }
+
+  function parseThreadUrl(url) {
+    const s = String(url || '').trim();
+    const tid = s.match(/[?&]tid=(\d+)/i)?.[1] || '';
+    const fid = s.match(/[?&]_ff=(-?\d+)/i)?.[1] || s.match(/[?&]fid=(-?\d+)/i)?.[1] || '';
+    return { tid, fid };
+  }
+
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const s = String(reader.result || '');
+        const idx = s.indexOf('base64,');
+        resolve(idx >= 0 ? s.slice(idx + 7) : s);
+      };
+      reader.onerror = () => reject(reader.error || new Error('读取文件失败'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function convertImageToWebp(file, quality = 0.9) {
+    if (file.type === 'image/webp') return file;
+    if (typeof document === 'undefined' || typeof createImageBitmap === 'undefined') return file;
+    try {
+      const bitmap = await createImageBitmap(file);
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        bitmap.close?.();
+        return file;
+      }
+      ctx.drawImage(bitmap, 0, 0);
+      bitmap.close?.();
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', quality));
+      if (!blob) return file;
+      const base = file.name.replace(/\.[^./\\]+$/, '') || 'image';
+      return new File([blob], `${base}.webp`, { type: 'image/webp' });
+    } catch {
+      return file;
+    }
+  }
+
+  async function api(path, body) {
+    let res;
+    try {
+      res = await fetch(API_BASE + path, {
+        method: body ? 'POST' : 'GET',
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch {
+      throw new Error('无法连接本地服务，请先运行 NGA图床上传工具.exe');
+    }
+    let data;
+    try {
+      data = await res.json();
+    } catch {
+      throw new Error(`本地服务返回异常（HTTP ${res.status}）`);
+    }
+    return data;
+  }
+
+  function buildReplyContent(entries) {
+    const lines = ['以下是上传的图片：'];
+    for (const e of entries) {
+      const url = e.url || '';
+      lines.push(`${e.fileName || '未命名'}:${url}`);
+    }
+    const extra = el.extraText.value.trim();
+    if (extra) lines.push(extra);
+    return lines.join('\n');
+  }
+
+  function showActionError(msg) {
+    if (!msg) {
+      el.actionError.classList.add('hidden');
+      el.actionError.textContent = '';
+      return;
+    }
+    el.actionError.textContent = msg;
+    el.actionError.classList.remove('hidden');
+  }
+
+  function setProgress(visible, text, count, ratio) {
+    el.progressBox.classList.toggle('hidden', !visible);
+    if (typeof text === 'string') el.progressText.textContent = text;
+    if (typeof count === 'string') el.progressCount.textContent = count;
+    if (typeof ratio === 'number') {
+      el.progressFill.style.width = `${Math.max(0, Math.min(100, ratio * 100)).toFixed(1)}%`;
+    }
+  }
+
+  // ---------------- 本地服务连接状态 ----------------
+  async function checkRelay() {
+    let data = null;
+    try {
+      data = await api('/api/health');
+      relayConnected = !!data?.ok;
+    } catch {
+      relayConnected = false;
+    }
+    el.relayBadge.classList.toggle('ok', relayConnected);
+    el.relayBadge.classList.toggle('err', !relayConnected);
+    el.relayDot.style.color = relayConnected ? 'var(--ok)' : 'var(--err)';
+    el.relayText.textContent = relayConnected ? '本地服务已连接' : '本地服务未连接';
+    el.relayNotice.classList.toggle('hidden', relayConnected);
+    el.shutdownBtn.classList.toggle('hidden', !(relayConnected && data?.shutdown));
+    return relayConnected;
+  }
+  el.retryRelayBtn.addEventListener('click', checkRelay);
+  el.shutdownBtn.addEventListener('click', async () => {
+    if (uploading) return;
+    try { await api('/api/shutdown', {}); } catch { /* 已退出 */ }
+    document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;min-height:80vh;font-family:sans-serif;color:#2a2233;font-size:16px;">NGA 图床上传工具已退出，可以关闭此页面。</div>';
+  });
+  setInterval(() => { if (!uploading) checkRelay(); }, 5000);
+
+  // ---------------- 设置持久化 ----------------
+  function clampIntervalSec(value) {
+    if (typeof value === 'string' && value.trim() === '') return DEFAULT_INTERVAL_SEC;
+    const n = Number(value);
+    if (!Number.isFinite(n)) return DEFAULT_INTERVAL_SEC;
+    return Math.min(MAX_INTERVAL_SEC, Math.max(MIN_INTERVAL_SEC, Math.round(n)));
+  }
+
+  function getIntervalMs() {
+    return clampIntervalSec(el.uploadInterval.value) * 1000;
+  }
+
+  function normalizeIntervalInput() {
+    const sec = clampIntervalSec(el.uploadInterval.value);
+    el.uploadInterval.value = String(sec);
+    return sec;
+  }
+
+  function saveSettings() {
+    const data = {
+      extra: el.extraText.value,
+      webp: el.convertWebp.checked,
+      watermark: el.watermark.checked,
+      intervalSec: clampIntervalSec(el.uploadInterval.value || DEFAULT_INTERVAL_SEC),
+      rememberCookie: el.rememberCookie.checked,
+      cookie: el.rememberCookie.checked ? el.cookieInput.value.trim() : '',
+    };
+    try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch { /* 忽略 */ }
+  }
+
+  function loadSettings() {
+    let data = null;
+    try { data = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch { data = null; }
+    if (!data) return;
+    if (typeof data.extra === 'string') el.extraText.value = data.extra;
+    if (typeof data.webp === 'boolean') el.convertWebp.checked = data.webp;
+    if (typeof data.watermark === 'boolean') el.watermark.checked = data.watermark;
+    if (data.intervalSec !== undefined) {
+      el.uploadInterval.value = String(clampIntervalSec(data.intervalSec));
+    }
+    if (data.rememberCookie) {
+      el.rememberCookie.checked = true;
+      if (typeof data.cookie === 'string') el.cookieInput.value = data.cookie;
+    }
+  }
+
+  function updateLogoutBtn() {
+    el.ngaLogoutBtn.classList.toggle('hidden', !el.cookieInput.value.trim());
+  }
+
+  for (const input of [el.extraText, el.convertWebp, el.watermark, el.uploadInterval, el.rememberCookie, el.cookieInput]) {
+    input.addEventListener('input', () => {
+      saveSettings();
+      updateLogoutBtn();
+    });
+    input.addEventListener('change', () => {
+      if (input === el.uploadInterval) normalizeIntervalInput();
+      saveSettings();
+      updateLogoutBtn();
+    });
+  }
+  el.uploadInterval.addEventListener('blur', () => {
+    normalizeIntervalInput();
+    saveSettings();
+  });
+
+  // ---------------- NGA 登录窗口 ----------------
+  el.ngaLoginBtn.addEventListener('click', async () => {
+    if (uploading) return;
+    showActionError('');
+    if (!(await checkRelay())) {
+      showActionError('本地服务未连接：请先运行 NGA图床上传工具.exe，再刷新本页');
+      return;
+    }
+    el.ngaLoginBtn.disabled = true;
+    el.ngaLoginBtn.textContent = '等待窗口中登录…';
+    el.ngaLoginStatus.textContent = '请在弹出的 NGA 窗口中完成登录，登录成功后窗口会自动关闭并填入 Cookie';
+    el.ngaLoginStatus.style.color = 'var(--ink-soft)';
+    try {
+      const res = await api('/api/nga/login', {});
+      if (res?.cancelled) {
+        el.ngaLoginStatus.textContent = '已取消登录（登录窗口已关闭）';
+        el.ngaLoginStatus.style.color = 'var(--ink-soft)';
+        return;
+      }
+      if (!res?.ok || !res.cookie) {
+        el.ngaLoginStatus.textContent = res?.error || '登录失败，请重试或手动粘贴 Cookie';
+        el.ngaLoginStatus.style.color = 'var(--err)';
+        return;
+      }
+      el.cookieInput.value = res.cookie;
+      el.rememberCookie.checked = true;
+      saveSettings();
+      updateLogoutBtn();
+      el.ngaLoginStatus.textContent = `登录成功${res.uid ? `（UID ${res.uid}）` : ''}，Cookie 已自动填入并记住`;
+      el.ngaLoginStatus.style.color = 'var(--ok)';
+    } catch (e) {
+      el.ngaLoginStatus.textContent = e?.message || '登录失败，请重试或手动粘贴 Cookie';
+      el.ngaLoginStatus.style.color = 'var(--err)';
+    } finally {
+      el.ngaLoginBtn.disabled = false;
+      el.ngaLoginBtn.textContent = '打开 NGA 登录窗口';
+    }
+  });
+
+  el.ngaLogoutBtn.addEventListener('click', async () => {
+    if (uploading) return;
+    try {
+      const res = await api('/api/nga/logout', {});
+      if (res && res.ok === false) {
+        el.ngaLoginStatus.textContent = res.error || '清除登录数据失败';
+        el.ngaLoginStatus.style.color = 'var(--err)';
+        return;
+      }
+    } catch { /* 忽略 */ }
+    el.cookieInput.value = '';
+    el.rememberCookie.checked = false;
+    saveSettings();
+    updateLogoutBtn();
+    el.ngaLoginStatus.textContent = '已退出登录并清除本地登录信息';
+    el.ngaLoginStatus.style.color = 'var(--ink-soft)';
+  });
+
+  // ---------------- 文件选择 ----------------
+  function addFiles(fileListLike) {
+    const incoming = Array.from(fileListLike || []).filter((f) => f && f.type.startsWith('image/'));
+    if (incoming.length === 0) {
+      if (fileListLike && fileListLike.length) showActionError('所选文件中没有可识别的图片文件');
+      return;
+    }
+    showActionError('');
+    const existing = new Set(fileEntries.map((e) => `${e.file.name}|${e.file.size}|${e.file.lastModified}`));
+    for (const file of incoming) {
+      const key = `${file.name}|${file.size}|${file.lastModified}`;
+      if (existing.has(key)) continue;
+      existing.add(key);
+      fileEntries.push({
+        id: nextId(), file, fileName: file.name, status: 'pending',
+        url: '', error: '', attachment: '', checkCode: '', imagePath: '',
+      });
+    }
+    renderFileList();
+    saveResultVisibility();
+  }
+
+  function renderFileList() {
+    el.fileList.innerHTML = '';
+    el.fileCount.textContent = fileEntries.length ? `已选择 ${fileEntries.length} 张` : '未选择';
+    if (fileEntries.length === 0) return;
+    for (const entry of fileEntries) {
+      const row = document.createElement('div');
+      row.className = 'file-item';
+
+      const name = document.createElement('span');
+      name.className = 'fname';
+      name.textContent = entry.file.name;
+      name.title = entry.file.name;
+
+      const size = document.createElement('span');
+      size.className = 'fsize';
+      size.textContent = formatSize(entry.file.size);
+
+      const status = document.createElement('span');
+      status.className = `status ${entry.status}`;
+      status.textContent = statusLabel(entry);
+
+      row.append(name, size, status);
+
+      if (!uploading) {
+        const x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'x-btn';
+        x.title = '移除';
+        x.textContent = '×';
+        x.addEventListener('click', () => {
+          fileEntries = fileEntries.filter((e) => e.id !== entry.id);
+          renderFileList();
+        });
+        row.appendChild(x);
+      }
+      el.fileList.appendChild(row);
+    }
+  }
+
+  function statusLabel(entry) {
+    switch (entry.status) {
+      case 'uploading': return '上传中…';
+      case 'uploaded': return '已上传';
+      case 'error': return '失败';
+      default: return '待上传';
+    }
+  }
+
+  el.pickBtn.addEventListener('click', () => { if (!uploading) el.fileInput.click(); });
+  el.dropZone.addEventListener('click', () => { if (!uploading) el.fileInput.click(); });
+  el.fileInput.addEventListener('change', (e) => {
+    addFiles(e.target.files);
+    e.target.value = '';
+  });
+  el.clearBtn.addEventListener('click', () => {
+    if (uploading) return;
+    fileEntries = [];
+    lastUploadedEntries = [];
+    lastReplyOk = false;
+    lastReplyText = '';
+    renderFileList();
+    resetResult();
+    saveResultVisibility();
+  });
+  ['dragenter', 'dragover'].forEach((ev) => {
+    el.dropZone.addEventListener(ev, (e) => {
+      e.preventDefault();
+      if (!uploading) el.dropZone.classList.add('drag');
+    });
+  });
+  ['dragleave', 'drop'].forEach((ev) => {
+    el.dropZone.addEventListener(ev, (e) => {
+      e.preventDefault();
+      el.dropZone.classList.remove('drag');
+    });
+  });
+  el.dropZone.addEventListener('drop', (e) => {
+    if (uploading) return;
+    addFiles(e.dataTransfer?.files);
+  });
+
+  // ---------------- 结果展示 ----------------
+  function resetResult() {
+    lastUploadedEntries = [];
+    lastReplyOk = false;
+    lastReplyText = '';
+    el.replyStatus.className = 'notice info';
+    el.replyStatus.textContent = '尚未发布回复';
+    el.retryReplyBtn.classList.add('hidden');
+    el.urlList.value = '';
+    el.urlListNote.textContent = '';
+    el.replyContent.value = '';
+    el.resultsBody.innerHTML = '';
+    el.resultCard.classList.add('hidden');
+  }
+
+  function saveResultVisibility() {
+    const hasAny = fileEntries.some((e) => e.status !== 'pending');
+    if (!hasAny && !lastUploadedEntries.length) {
+      el.resultCard.classList.add('hidden');
+    }
+  }
+
+  function renderResult(entries) {
+    el.resultCard.classList.remove('hidden');
+
+    // 逐张结果表
+    el.resultsBody.innerHTML = '';
+    for (const e of entries) {
+      const tr = document.createElement('tr');
+      const tdName = document.createElement('td');
+      tdName.textContent = e.fileName;
+      const tdStatus = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = `status ${e.status}`;
+      badge.textContent = statusLabel(e);
+      tdStatus.appendChild(badge);
+      const tdInfo = document.createElement('td');
+      tdInfo.className = 'url-cell';
+      if (e.status === 'uploaded') tdInfo.textContent = e.url;
+      else if (e.status === 'error') tdInfo.textContent = e.error || '上传失败';
+      else tdInfo.textContent = '—';
+      tr.append(tdName, tdStatus, tdInfo);
+      el.resultsBody.appendChild(tr);
+    }
+
+    el.urlList.value = lastUploadedEntries.map((e) => e.url).join('\n');
+    el.replyContent.value = lastUploadedEntries.length ? buildReplyContent(lastUploadedEntries) : '';
+    const hasUploaded = lastUploadedEntries.length > 0;
+    el.copyUrlsBtn.disabled = !hasUploaded;
+    el.copyReplyBtn.disabled = !hasUploaded;
+
+    if (hasUploaded) {
+      const published = lastUploadedEntries.every((e) => e.published);
+      const okCount = entries.filter((e) => e.status === 'uploaded').length;
+      const failCount = entries.filter((e) => e.status === 'error').length;
+      if (published) {
+        el.replyStatus.className = 'notice ok';
+        el.replyStatus.textContent = `回复已发布${lastReplyText}。上传成功 ${okCount} 张${failCount ? `，失败 ${failCount} 张` : ''}，下方 URL 现在可以正常访问。`;
+        el.retryReplyBtn.classList.add('hidden');
+        el.urlListNote.textContent = '已随回复发布，可正常访问';
+      } else {
+        el.replyStatus.className = 'notice err';
+        el.replyStatus.textContent = `${lastReplyText || '发布回复失败'}。已上传 ${hasUploaded} 张附件，但附件尚未随回复发布，因此下列链接暂时不可访问；修复后请点击「重新发送回复」。`;
+        el.retryReplyBtn.classList.remove('hidden');
+        el.urlListNote.textContent = '尚未随回复发布，链接暂不可访问';
+      }
+    } else if (entries.some((e) => e.status !== 'pending')) {
+      el.replyStatus.className = 'notice err';
+      el.replyStatus.textContent = '本次没有成功上传的图片，未发送回复。';
+      el.retryReplyBtn.classList.add('hidden');
+      el.urlListNote.textContent = '';
+    }
+  }
+
+  async function copyText(text, btn, okLabel) {
+    if (!text) return;
+    const original = btn.textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      btn.textContent = okLabel || '已复制';
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); btn.textContent = okLabel || '已复制'; }
+      catch { btn.textContent = '复制失败'; }
+      document.body.removeChild(ta);
+    }
+    setTimeout(() => { btn.textContent = original; }, 1600);
+  }
+  el.copyUrlsBtn.addEventListener('click', () => copyText(el.urlList.value, el.copyUrlsBtn, '已复制 URL'));
+  el.copyReplyBtn.addEventListener('click', () => copyText(el.replyContent.value, el.copyReplyBtn, '已复制正文'));
+
+  // ---------------- 上传 / 发布 ----------------
+  async function publishReply(entries) {
+    const { tid, fid } = parseThreadUrl(FIXED_THREAD_URL);
+    const content = buildReplyContent(entries);
+    lastUploadedEntries = entries;
+    el.replyStatus.className = 'notice info';
+    el.replyStatus.textContent = '正在把图片发布到帖子…';
+    el.retryReplyBtn.classList.add('hidden');
+
+    try {
+      const res = await api('/api/nga/reply', {
+        cookie: el.cookieInput.value.trim(),
+        tid,
+        fid: fid || undefined,
+        content,
+        attachments: entries.map((e) => ({ attachment: e.attachment, checkCode: e.checkCode })),
+      });
+      if (res?.ok) {
+        lastReplyOk = true;
+        lastReplyText = res.pid ? `（pid=${res.pid}）` : '';
+        for (const e of entries) e.published = true;
+        renderResult(fileEntries);
+        return true;
+      }
+      lastReplyOk = false;
+      lastReplyText = res?.error || '发布图片回复失败';
+      for (const e of entries) e.published = false;
+      renderResult(fileEntries);
+      return false;
+    } catch (e) {
+      lastReplyOk = false;
+      lastReplyText = e?.message || '发布图片回复失败';
+      for (const e of entries) e.published = false;
+      renderResult(fileEntries);
+      return false;
+    }
+  }
+
+  el.retryReplyBtn.addEventListener('click', async () => {
+    if (uploading || lastUploadedEntries.length === 0) return;
+    if (!(await checkRelay())) { showActionError('本地服务未连接：请先运行 NGA图床上传工具.exe'); return; }
+    uploading = true;
+    updateButtons();
+    try {
+      await publishReply(lastUploadedEntries);
+    } finally {
+      uploading = false;
+      updateButtons();
+    }
+  });
+
+  function updateButtons() {
+    el.startBtn.disabled = uploading;
+    el.startBtn.textContent = uploading ? '正在上传…' : '开始上传并发布';
+    el.stopBtn.classList.toggle('hidden', !uploading);
+    el.pickBtn.disabled = uploading;
+    el.clearBtn.disabled = uploading;
+    el.fileInput.disabled = uploading;
+  }
+
+  el.stopBtn.addEventListener('click', () => {
+    if (!uploading) return;
+    stopRequested = true;
+    el.stopBtn.disabled = true;
+    el.stopBtn.textContent = '正在停止…';
+    setProgress(true, '将在当前图片处理完成后停止（已上传的图片仍会发布）…');
+  });
+
+  el.startBtn.addEventListener('click', async () => {
+    if (uploading) return;
+    showActionError('');
+    const cookie = el.cookieInput.value.trim();
+    if (!cookie) { showActionError('请先填写 NGA 登录 Cookie'); el.cookieInput.focus(); return; }
+    const { tid, fid } = parseThreadUrl(FIXED_THREAD_URL);
+    const entries = fileEntries.filter((e) => e.file);
+    if (entries.length === 0) { showActionError('请先选择至少一张本地图片'); return; }
+
+    const ok = await checkRelay();
+    if (!ok) { showActionError('本地服务未连接：请先运行 NGA图床上传工具.exe，再刷新本页'); return; }
+    saveSettings();
+
+    uploading = true;
+    stopRequested = false;
+    lastUploadedEntries = [];
+    lastReplyOk = false;
+    lastReplyText = '';
+    el.stopBtn.disabled = false;
+    el.stopBtn.textContent = '停止（当前图片完成后）';
+    updateButtons();
+
+    // 重置每张状态
+    for (const e of entries) {
+      e.status = 'pending';
+      e.url = '';
+      e.error = '';
+      e.attachment = '';
+      e.checkCode = '';
+      e.imagePath = '';
+      e.published = false;
+    }
+    renderFileList();
+    el.resultCard.classList.remove('hidden');
+    el.replyStatus.className = 'notice info';
+    el.replyStatus.textContent = '尚未发布回复';
+    el.retryReplyBtn.classList.add('hidden');
+    el.resultsBody.innerHTML = '';
+    el.urlList.value = '';
+    el.replyContent.value = '';
+    el.urlListNote.textContent = '';
+
+    let lastStart = 0;
+    const total = entries.length;
+    const convertWebp = el.convertWebp.checked;
+    const watermark = el.watermark.checked;
+
+    try {
+      for (let i = 0; i < total; i++) {
+        if (stopRequested) break;
+        const entry = entries[i];
+
+        if (i > 0) {
+          let waitMs = Math.max(0, getIntervalMs() - (Date.now() - lastStart));
+          while (waitMs > 0 && !stopRequested) {
+            setProgress(
+              true,
+              `等待 ${Math.ceil(waitMs / 1000)} 秒后上传下一张…（即将上传：${entry.file.name}）`,
+              `${i}/${total} 已完成`,
+              i / total,
+            );
+            const step = Math.min(250, waitMs);
+            await sleep(step);
+            waitMs -= step;
+          }
+          if (stopRequested) break;
+        }
+
+        lastStart = Date.now();
+        entry.status = 'uploading';
+        renderFileList();
+        setProgress(true, `正在上传（${i + 1}/${total}）：${entry.file.name}`, `${i}/${total} 已完成`, i / total);
+
+        try {
+          const prepared = convertWebp ? await convertImageToWebp(entry.file) : entry.file;
+          const bufferBase64 = await fileToBase64(prepared);
+          const res = await api('/api/nga/upload', {
+            cookie,
+            tid,
+            fid: fid || undefined,
+            fileName: prepared.name || `image_${Date.now()}.png`,
+            mimeType: prepared.type || 'image/png',
+            bufferBase64,
+            watermark,
+          });
+          if (!res?.ok || !res.attachment || !res.checkCode || !res.imagePath) {
+            throw new Error(res?.error || '上传失败');
+          }
+          entry.status = 'uploaded';
+          entry.url = res.url || `https://img.nga.cn/attachments/${res.imagePath}`;
+          entry.attachment = res.attachment;
+          entry.checkCode = res.checkCode;
+          entry.imagePath = res.imagePath;
+        } catch (e) {
+          entry.status = 'error';
+          entry.error = e?.message || '上传失败';
+        }
+        renderFileList();
+        setProgress(true, `已完成 ${i + 1}/${total}`, `${i + 1}/${total}`, (i + 1) / total);
+      }
+
+      const uploaded = entries.filter((e) => e.status === 'uploaded');
+      if (uploaded.length > 0) {
+        setProgress(true, '正在把图片发布到帖子…', `${total}/${total}`, 1);
+        await publishReply(uploaded);
+      } else {
+        renderResult(entries);
+      }
+
+      const okCount = entries.filter((e) => e.status === 'uploaded').length;
+      const failCount = entries.filter((e) => e.status === 'error').length;
+      if (stopRequested) {
+        for (const e of entries) {
+          if (e.status === 'pending') { e.status = 'error'; e.error = '已手动停止'; }
+        }
+        renderFileList();
+        renderResult(entries);
+        setProgress(true, `已停止：上传成功 ${okCount} 张，失败 ${failCount} 张`, `${okCount}/${total} 成功`, total ? okCount / total : 0);
+      } else {
+        setProgress(
+          true,
+          lastReplyOk
+            ? `全部完成：成功 ${okCount} 张${failCount ? `，失败 ${failCount} 张` : ''}，回复已发布`
+            : `上传完成：成功 ${okCount} 张${failCount ? `，失败 ${failCount} 张` : ''}${uploaded.length ? '，但回复发布失败' : ''}`,
+          `${okCount}/${total} 成功`,
+          total ? (okCount + failCount) / total : 0,
+        );
+      }
+    } finally {
+      uploading = false;
+      stopRequested = false;
+      updateButtons();
+      renderFileList();
+    }
+  });
+
+  // ---------------- 初始化 ----------------
+  loadSettings();
+  updateLogoutBtn();
+  renderFileList();
+  checkRelay();
+})();
+</script>
+</body>
+</html>

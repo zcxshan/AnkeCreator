@@ -3,6 +3,7 @@
 // - 上限 10 条，超出时移除最旧
 // - 单条 items 截断到 100 条（防止 localStorage 超限）
 import type { AnjiaItem } from './ngaCrawler';
+import { STORAGE_KEYS, readJSON, removeRaw, writeJSON } from './storageKeys';
 
 export interface AnjiaHistoryEntry {
   id: string;
@@ -19,7 +20,7 @@ export interface AnjiaHistoryEntry {
 
 export type AnjiaHistoryDraft = Omit<AnjiaHistoryEntry, 'id' | 'createdAt' | 'label'>;
 
-const KEY = 'anjia-history';
+const KEY = STORAGE_KEYS.anjiaHistory;
 const MAX_ENTRIES = 10;
 const MAX_ITEMS_PER_ENTRY = 100;
 
@@ -44,25 +45,14 @@ function buildLabel(
 }
 
 export function loadHistory(): AnjiaHistoryEntry[] {
-  if (typeof window === 'undefined' || !window.localStorage) return [];
-  try {
-    const raw = window.localStorage.getItem(KEY);
-    if (!raw) return [];
-    const data = JSON.parse(raw);
-    if (!Array.isArray(data)) return [];
-    return data as AnjiaHistoryEntry[];
-  } catch (e) {
-    console.warn('[anjiaHistory] 加载历史失败：', e);
-    return [];
-  }
+  const data = readJSON<unknown>(KEY, []);
+  if (!Array.isArray(data)) return [];
+  return data as AnjiaHistoryEntry[];
 }
 
 function persist(entries: AnjiaHistoryEntry[]): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(entries));
-  } catch (e) {
-    console.warn('[anjiaHistory] 保存历史失败（容量超限？）：', e);
+  if (!writeJSON(KEY, entries)) {
+    console.warn('[anjiaHistory] 保存历史失败（容量超限或存储不可用）');
   }
 }
 
@@ -94,12 +84,7 @@ export function deleteFromHistory(id: string): void {
 }
 
 export function clearHistory(): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    window.localStorage.removeItem(KEY);
-  } catch (e) {
-    console.warn('[anjiaHistory] 清除历史失败：', e);
-  }
+  removeRaw(KEY);
 }
 
 /** 把时间戳格式化为"YYYY-MM-DD HH:mm" */

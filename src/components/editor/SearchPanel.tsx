@@ -474,7 +474,7 @@ export function SearchPanel({
       : !query.trim();
 
   return (
-    <div className="p-[12px] flex flex-col gap-[8px]">
+    <div className="flex flex-col gap-[6px] min-w-0 w-full">
       {/* 模式提示 */}
       <div className="text-[12px] text-[var(--text-muted)] mb-[2px] flex items-center gap-[4px]">
         <Icon name={editorMode === 'bbcode' ? 'scroll' : 'pen'} size={12} />
@@ -482,7 +482,7 @@ export function SearchPanel({
       </div>
 
       {/* 查找行 */}
-      <div className="flex gap-[4px] items-center">
+      <div className="flex gap-[3px] items-center min-w-0 w-full">
         <button
           type="button"
           onClick={() => setShowReplace((s) => !s)}
@@ -492,8 +492,10 @@ export function SearchPanel({
             border: 'none',
             color: 'var(--text-secondary)',
             cursor: 'pointer',
-            fontSize: 14,
-            padding: '2px 4px',
+            fontSize: 13,
+            padding: '2px',
+            width: 18,
+            flexShrink: 0,
             lineHeight: 1,
             transform: showReplace ? 'rotate(90deg)' : 'none',
             transition: 'transform 0.15s',
@@ -517,13 +519,15 @@ export function SearchPanel({
           }}
           placeholder="查找…"
           style={{
-            flex: 1,
-            padding: '5px 8px',
-            border: '2px solid var(--an-ink)',
+            flex: '1 1 0%',
+            minWidth: 0,
+            width: 0,
+            padding: '4px 6px',
+            border: '1.5px solid var(--an-ink)',
             borderRadius: 'var(--an-radius-sm)',
             background: 'var(--an-card)',
             color: 'var(--text-primary)',
-            fontSize: 13,
+            fontSize: 12.5,
             outline: 'none',
           }}
         />
@@ -532,13 +536,15 @@ export function SearchPanel({
           onClick={() => doFind(true)}
           disabled={btnDisabled}
           style={{
-            padding: '4px 8px',
+            padding: '3px 6px',
+            flexShrink: 0,
             background: 'var(--an-paper)',
-            border: '2px solid var(--an-ink)',
+            border: '1.5px solid var(--an-ink)',
             borderRadius: 'var(--an-radius-sm)',
             color: 'var(--text-primary)',
             cursor: btnDisabled ? 'not-allowed' : 'pointer',
-            fontSize: 12,
+            fontSize: 11,
+            lineHeight: 1.2,
             opacity: btnDisabled ? 0.5 : 1,
           }}
           title="上一个"
@@ -579,13 +585,14 @@ export function SearchPanel({
               }}
               placeholder="N"
               style={{
-                width: 56,
-                padding: '4px 4px',
+                width: 36,
+                flexShrink: 0,
+                padding: '3px 2px',
                 background: 'var(--an-card)',
-                border: '2px solid var(--an-ink)',
+                border: '1.5px solid var(--an-ink)',
                 borderRadius: 'var(--an-radius-sm)',
                 color: 'var(--text-primary)',
-                fontSize: 12,
+                fontSize: 11,
                 textAlign: 'center',
                 outline: 'none',
                 opacity: numInputDisabled ? 0.5 : 1,
@@ -599,13 +606,15 @@ export function SearchPanel({
           onClick={() => doFind(false)}
           disabled={btnDisabled}
           style={{
-            padding: '4px 8px',
+            padding: '3px 6px',
+            flexShrink: 0,
             background: 'var(--an-pink)',
-            border: '2px solid var(--an-ink)',
+            border: '1.5px solid var(--an-ink)',
             borderRadius: 'var(--an-radius-sm)',
             color: 'var(--text-on-accent)',
             cursor: btnDisabled ? 'not-allowed' : 'pointer',
-            fontSize: 12,
+            fontSize: 11,
+            lineHeight: 1.2,
             opacity: btnDisabled ? 0.5 : 1,
           }}
           title="下一个"
@@ -616,7 +625,7 @@ export function SearchPanel({
 
       {/* 替换行（可折叠） */}
       {showReplace && (
-        <div className="flex gap-[4px] items-center pl-[20px]">
+        <div className="flex gap-[3px] items-center pl-[18px] min-w-0 w-full">
           <input
             type="text"
             value={replaceValue}
@@ -632,13 +641,15 @@ export function SearchPanel({
             }}
             placeholder="替换为…"
             style={{
-              flex: 1,
-              padding: '5px 8px',
-              border: '2px solid var(--an-ink)',
+              flex: '1 1 0%',
+              minWidth: 0,
+              width: 0,
+              padding: '4px 6px',
+              border: '1.5px solid var(--an-ink)',
               borderRadius: 'var(--an-radius-sm)',
               background: 'var(--an-card)',
               color: 'var(--text-primary)',
-              fontSize: 13,
+              fontSize: 12.5,
               outline: 'none',
             }}
           />
@@ -647,13 +658,16 @@ export function SearchPanel({
             onClick={doReplace}
             disabled={replaceBtnDisabled}
             style={{
-              padding: '4px 8px',
+              padding: '3px 6px',
+              flexShrink: 0,
               background: 'var(--an-paper)',
-              border: '2px solid var(--an-ink)',
+              border: '1.5px solid var(--an-ink)',
               borderRadius: 'var(--an-radius-sm)',
               color: 'var(--text-primary)',
               cursor: replaceBtnDisabled ? 'not-allowed' : 'pointer',
-              fontSize: 12,
+              fontSize: 11,
+              lineHeight: 1.2,
+              whiteSpace: 'nowrap',
               opacity: replaceBtnDisabled ? 0.5 : 1,
             }}
             title="替换当前匹配"
@@ -682,13 +696,16 @@ export function SearchPanel({
             }}
             disabled={replaceBtnDisabled}
             style={{
-              padding: '4px 8px',
+              padding: '3px 6px',
+              flexShrink: 0,
               background: 'var(--an-paper)',
-              border: '2px solid var(--an-ink)',
+              border: '1.5px solid var(--an-ink)',
               borderRadius: 'var(--an-radius-sm)',
               color: 'var(--text-primary)',
               cursor: replaceBtnDisabled ? 'not-allowed' : 'pointer',
-              fontSize: 12,
+              fontSize: 11,
+              lineHeight: 1.2,
+              whiteSpace: 'nowrap',
               opacity: replaceBtnDisabled ? 0.5 : 1,
             }}
             title="全部替换"

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useImageWarningStore } from '../../store/imageWarningStore';
+import { STORAGE_KEYS, writeRaw } from '../../utils/storageKeys';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
 
-const DISMISSED_KEY = 'anke-creator-image-warning-dismissed';
+const DISMISSED_KEY = STORAGE_KEYS.localImageWarningDismissed;
 
 /**
  * 本地上传图片前的提示弹窗（全局唯一，App 顶层挂载）
@@ -37,11 +38,7 @@ export function LocalImageWarningDialog() {
 
   const handleConfirm = () => {
     if (dontShow) {
-      try {
-        localStorage.setItem(DISMISSED_KEY, '1');
-      } catch {
-        // ignore
-      }
+      writeRaw(DISMISSED_KEY, '1');
     }
     resolve(true);
   };

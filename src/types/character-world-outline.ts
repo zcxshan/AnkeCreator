@@ -27,6 +27,8 @@ export interface CharacterVariant extends Entity {
   character_id: string;
   name: string; // 差分名称
   url: string; // 差分图片（base64 / 远程 URL / 本地路径）
+  /** 差分分类（表情/姿势/服饰等，可空；相同分类在界面中归为一组并可折叠） */
+  category?: string;
   order_index: number;
 }
 

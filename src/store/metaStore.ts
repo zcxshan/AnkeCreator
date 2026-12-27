@@ -62,11 +62,11 @@ interface MetaState {
   // —— 角色差分 ——
   addCharacterVariant: (
     characterId: string,
-    data: { name: string; url: string },
+    data: { name: string; url: string; category?: string },
   ) => Promise<string>;
   updateCharacterVariant: (
     id: string,
-    patch: Partial<Pick<CharacterVariant, 'name' | 'url'>>,
+    patch: Partial<Pick<CharacterVariant, 'name' | 'url' | 'category'>>,
   ) => Promise<void>;
   deleteCharacterVariant: (id: string) => Promise<void>;
   reorderCharacterVariants: (characterId: string, orderedIds: string[]) => Promise<void>;
@@ -275,7 +275,8 @@ export const useMetaStore = create<MetaState>((set, get) => ({
   addCharacterVariant: async (characterId, data) => {
     const name = (data.name || '').trim() || '差分';
     const url = data.url || '';
-    const row = await db.createCharacterVariant({ character_id: characterId, name, url });
+    const category = (data.category || '').trim() || undefined;
+    const row = await db.createCharacterVariant({ character_id: characterId, name, url, category });
     set((state) => ({
       characters: state.characters.map((c) =>
         c.id === characterId

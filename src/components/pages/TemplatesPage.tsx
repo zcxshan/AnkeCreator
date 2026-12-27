@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useMetaStore } from '../../store/metaStore';
 import { useToastStore } from '../../store/toastStore';
 import { Icon } from '../common/Icon';
+import { PageLoading } from '../common/LoadingState';
 import { CharacterTemplatesPanel } from '../templates/CharacterTemplatesPanel';
 
 interface TemplatesPanelProps {
@@ -95,9 +96,9 @@ export function TemplatesPanel({ onShowAuthor }: TemplatesPanelProps) {
   };
 
   return (
-    <div className="bg-[var(--bg-base)] text-[var(--text-primary)] min-h-full w-full flex flex-col">
+    <div className="bg-[var(--bg-base)] text-[var(--text-primary)] h-full min-h-0 w-full flex flex-col">
       <header
-        className="border-b border-b-[color:var(--border-color)] flex items-center justify-between px-6 py-3"
+        className="shrink-0 border-b border-b-[color:var(--border-color)] flex flex-wrap items-center justify-between gap-2 px-3 sm:px-6 py-3"
       >
         <div className="flex items-center gap-3">
           <div className="text-sm font-medium">人物模板</div>
@@ -112,8 +113,8 @@ export function TemplatesPanel({ onShowAuthor }: TemplatesPanelProps) {
             </button>
           )}
         </div>
-        <div className="flex items-center gap-3">
-          <div className="text-[var(--text-secondary)] text-xs">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="hidden md:block text-[var(--text-secondary)] text-xs">
             独立于具体作品，可被任意作品引用
           </div>
           <button
@@ -148,11 +149,11 @@ export function TemplatesPanel({ onShowAuthor }: TemplatesPanelProps) {
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-6 py-5">
+      <div className="flex-1 min-h-0 overflow-y-auto an-scroll-y px-3 sm:px-6 py-4 sm:py-5">
         {error ? (
           <div
             role="alert"
-            className="border border-[color:var(--tone-danger-border)] bg-[var(--tone-danger-veil)] rounded-xl px-6 py-8 text-center"
+            className="border border-[color:var(--tone-danger-border)] bg-[var(--tone-danger-veil)] rounded-xl px-3 sm:px-6 py-8 text-center"
           >
             <div className="text-[var(--tone-danger)] flex justify-center mb-2">
               <Icon name="alert" size={28} />
@@ -167,13 +168,7 @@ export function TemplatesPanel({ onShowAuthor }: TemplatesPanelProps) {
             </button>
           </div>
         ) : loading ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className="flex items-center justify-center h-40 text-[var(--text-secondary)] text-sm"
-          >
-            正在加载模板…
-          </div>
+          <PageLoading compact label="正在加载模板…" />
         ) : (
           <CharacterTemplatesPanel onSelectionChange={setCharacterSelectedIds} />
         )}

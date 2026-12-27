@@ -70,6 +70,10 @@ export const RightPanel = memo(function RightPanel({
   const [galleryMode, setGalleryMode] = useState<'image' | 'bgm'>('image');
   // 跨节搜索（GlobalSearchPanel）跳转时携带的 query；SearchPanel 消费后清空
   const [pendingSearchQuery, setPendingSearchQuery] = useState('');
+  // 属性面板内过长区块的折叠态（搜索 / 快速跳转），窄窗口时可收起腾出空间
+  const [blockCollapsed, setBlockCollapsed] = useState({ search: false, quickJump: false });
+  const toggleBlock = (key: 'search' | 'quickJump') =>
+    setBlockCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
   // 全作品搜索跳转：切换到对应作品 + 节，并切回当前节搜索便于继续编辑
   const setActiveStory = useStoryStore((s) => s.setActiveStory);
   const setActiveSection = useStoryStore((s) => s.setActiveSection);
@@ -113,13 +117,13 @@ export const RightPanel = memo(function RightPanel({
   }[] = [
     { key: 'properties', label: '属性', icon: 'settings' },
     { key: 'dice', label: '骰点', icon: 'dices' },
-    { key: 'gallery', label: '资源库', icon: 'image' },
+    { key: 'gallery', label: '图库', icon: 'image' },
     { key: 'characters', label: '人物', icon: 'users' },
   ];
 
   return (
     <aside
-      className="ed-pane--right shrink-0 flex flex-col overflow-hidden overflow-y-auto"
+      className="ed-pane--right shrink-0 flex flex-col overflow-hidden min-h-0"
       style={{
         width: width ?? '100%',
         background: 'var(--an-paper-2)',
@@ -138,7 +142,8 @@ export const RightPanel = memo(function RightPanel({
             <button
               key={t.key}
               onClick={() => setActiveTab(t.key)}
-              className="flex-1 flex items-center justify-center px-2 h-11 text-[13px] font-medium transition-colors shrink-0 whitespace-nowrap"
+              className="flex-1 min-w-0 flex items-center justify-center px-1 h-10 text-[12px] font-medium transition-colors whitespace-nowrap overflow-hidden"
+              title={t.label}
               style={{
                 color: active ? 'var(--an-ink)' : 'var(--text-secondary)',
                 background: active ? 'var(--an-pink-soft)' : 'transparent',
@@ -146,9 +151,9 @@ export const RightPanel = memo(function RightPanel({
                 fontWeight: active ? 700 : 500,
               }}
             >
-              <span className="inline-flex items-center gap-1">
-                <Icon name={t.icon} size={18} />
-                <span>{t.label}</span>
+              <span className="inline-flex items-center gap-1 min-w-0">
+                <Icon name={t.icon} size={15} />
+                <span className="truncate">{t.label}</span>
               </span>
             </button>
           );
@@ -157,7 +162,7 @@ export const RightPanel = memo(function RightPanel({
           <button aria-label="折叠右侧面板"
             onClick={onCollapse}
             title="折叠右侧面板"
-            className="text-[var(--an-ink-soft)] shrink-0 flex items-center justify-center w-8 h-11 text-xs transition-colors"
+            className="text-[var(--an-ink-soft)] shrink-0 flex items-center justify-center w-7 h-10 text-xs transition-colors"
             onMouseEnter={(e) => {
               e.currentTarget.style.background = 'var(--an-pink-soft)';
               e.currentTarget.style.color = 'var(--an-ink)';
@@ -173,8 +178,8 @@ export const RightPanel = memo(function RightPanel({
       </div>
       )}
 
-      {/* Tab 内容 */}
-      <div className="flex-1 overflow-y-auto">
+      {/* Tab 内容（独立纵向滚动，Tab 头固定） */}
+      <div className="flex-1 min-h-0 overflow-y-auto an-scroll-y">
         {activeTab === 'properties' && (
           <div className="p-3 space-y-3">
             {/* 快速骰子面板：表达式投掷 + 复制骰点文本，无历史记录 */}
@@ -267,14 +272,12 @@ export const RightPanel = memo(function RightPanel({
               </div>
             )}
 
-            {/* 搜索面板：常驻显示在属性面板内 */}
+            {/* 搜索面板：常驻显示在属性面板内（可折叠） */}
             <div
-              className="border-[color:var(--border-color)] pt-4 border-t"
+              className="border-[color:var(--border-color)] pt-3 border-t"
             >
-              {/* 搜索模式切换 Tab */}
-              <div
-                className="border-b border-b-[color:var(--border-color)] flex gap-1 mb-2"
-              >
+              {/* 搜索模式切换 Tab + 折叠按钮 */}
+              <div className="border-b border-b-[color:var(--border-color)] flex items-center gap-1 mb-2">
                 {(['current', 'global'] as const).map((mode) => {
                   const active = searchMode === mode;
                   return (
@@ -283,7 +286,7 @@ export const RightPanel = memo(function RightPanel({
                       type="button"
                       onClick={() => setSearchMode(mode)}
                       style={{
-                        padding: '4px 10px',
+                        padding: '4px 8px',
                         fontSize: 12,
                         fontWeight: active ? 600 : 400,
                         background: active ? 'var(--bg-hover)' : 'transparent',
@@ -291,66 +294,89 @@ export const RightPanel = memo(function RightPanel({
                         border: 'none',
                         borderBottom: active ? '2px solid var(--accent)' : '2px solid transparent',
                         cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        flexShrink: 0,
                       }}
                     >
                       {mode === 'current' ? '当前节' : (
                         <span className="inline-flex items-center gap-1">
-                          <Icon name="globe" size={14} />
+                          <Icon name="globe" size={13} />
                           全作品
                         </span>
                       )}
                     </button>
                   );
                 })}
+                <span className="flex-1" />
+                <button
+                  type="button"
+                  onClick={() => toggleBlock('search')}
+                  aria-expanded={!blockCollapsed.search}
+                  title={blockCollapsed.search ? '展开搜索' : '折叠搜索'}
+                  className="text-[var(--an-ink-soft)] shrink-0 flex items-center justify-center w-7 h-7 rounded-md hover:bg-[var(--bg-hover)] transition-colors"
+                >
+                  <Icon name={blockCollapsed.search ? 'chevronRight' : 'chevronDown'} size={13} />
+                </button>
               </div>
-              {searchMode === 'current' ? (
-                <SearchPanel
-                  editorMode={editorMode}
-                  bbcodeTextareaRef={bbcodeTextareaRef}
-                  visualEditorRef={visualEditorRef}
-                  bbcodeValue={bbcodeValue}
-                  onBBCodeChange={onBBCodeChange}
-                  initialQuery={pendingSearchQuery}
-                  onInitialQueryConsumed={() => setPendingSearchQuery('')}
-                />
-              ) : (
-                <GlobalSearchPanel
-                  onNavigate={handleGlobalSearchNavigate}
-                  currentStoryId={activeStoryId}
-                />
+              {!blockCollapsed.search && (
+                searchMode === 'current' ? (
+                  <SearchPanel
+                    editorMode={editorMode}
+                    bbcodeTextareaRef={bbcodeTextareaRef}
+                    visualEditorRef={visualEditorRef}
+                    bbcodeValue={bbcodeValue}
+                    onBBCodeChange={onBBCodeChange}
+                    initialQuery={pendingSearchQuery}
+                    onInitialQueryConsumed={() => setPendingSearchQuery('')}
+                  />
+                ) : (
+                  <GlobalSearchPanel
+                    onNavigate={handleGlobalSearchNavigate}
+                    currentStoryId={activeStoryId}
+                  />
+                )
               )}
             </div>
-            {/* ===== 需求5:快速跳转 ===== */}
-            <div className="border-[color:var(--border-color)] pt-4 border-t">
-              <div
-                className="text-[var(--text-primary)] text-[12px] font-semibold mb-3"
+            {/* ===== 需求5:快速跳转（可折叠） ===== */}
+            <div className="border-[color:var(--border-color)] pt-3 border-t">
+              <button
+                type="button"
+                onClick={() => toggleBlock('quickJump')}
+                aria-expanded={!blockCollapsed.quickJump}
+                title={blockCollapsed.quickJump ? '展开快速跳转' : '折叠快速跳转'}
+                className="text-[var(--text-primary)] text-[12px] font-semibold mb-2 w-full flex items-center justify-between"
               >
                 <span className="inline-flex items-center gap-1">
                   <Icon name="rocket" size={14} />
                   快速跳转
                 </span>
-              </div>
-              <div className="flex gap-2">
+                <Icon name={blockCollapsed.quickJump ? 'chevronRight' : 'chevronDown'} size={13} />
+              </button>
+              {!blockCollapsed.quickJump && (
+              <div className="flex gap-1.5">
                 <button
-                  className="flex-1 px-2 py-2 text-xs rounded-md transition-colors ancke-btn"
+                  className="flex-1 min-w-0 px-1.5 py-1.5 text-[11.5px] rounded-md transition-colors ancke-btn justify-center"
                   onClick={() => richTextEditorCommandsRef.current?.scrollToTop()}
+                  title="回到顶部"
                 >
-                  <span className="inline-flex items-center gap-1">
-                    <Icon name="arrowUp" size={14} />
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                    <Icon name="arrowUp" size={12} />
                     顶部
                   </span>
                 </button>
                 <button
-                  className="flex-1 px-2 py-2 text-xs rounded-md transition-colors ancke-btn"
+                  className="flex-1 min-w-0 px-1.5 py-1.5 text-[11.5px] rounded-md transition-colors ancke-btn justify-center"
                   onClick={() => richTextEditorCommandsRef.current?.scrollToBottom()}
+                  title="回到底部"
                 >
-                  <span className="inline-flex items-center gap-1">
-                    <Icon name="arrowDown" size={14} />
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                    <Icon name="arrowDown" size={12} />
                     底部
                   </span>
                 </button>
                 <button
-                  className="flex-1 px-2 py-2 text-xs rounded-md transition-colors ancke-btn"
+                  className="flex-1 min-w-0 px-1.5 py-1.5 text-[11.5px] rounded-md transition-colors ancke-btn justify-center"
+                  title="回到上次阅读位置"
                   style={{
                     color: hasLastPosition ? 'var(--text-primary)' : 'var(--text-muted)',
                     opacity: hasLastPosition ? 1 : 0.5,
@@ -363,12 +389,13 @@ export const RightPanel = memo(function RightPanel({
                     }
                   }}
                 >
-                  <span className="inline-flex items-center gap-1">
-                    <Icon name="pin" size={14} />
-                    上次位置
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                    <Icon name="pin" size={12} />
+                    上次
                   </span>
                 </button>
               </div>
+              )}
             </div>
           </div>
         )}
@@ -402,7 +429,7 @@ export const RightPanel = memo(function RightPanel({
                 );
               })}
             </div>
-            <div className="flex-1 overflow-y-auto px-2 pb-3">
+            <div className="flex-1 min-h-0 overflow-y-auto an-scroll-y px-2 pb-3">
               {galleryMode === 'image' && (
                 <CompactImageLibraryPanel
                   onInsertImage={(url) => {

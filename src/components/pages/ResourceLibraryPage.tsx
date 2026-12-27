@@ -40,33 +40,34 @@ export function ResourceLibraryPage({ onBack, onShowAuthor }: ResourceLibraryPag
 
   return (
     <div
-      className="an-page text-[var(--an-ink)] h-full w-full flex flex-col"
+      className="an-page text-[var(--an-ink)] h-full w-full min-h-0 flex flex-col overflow-hidden"
     >
-      {/* 顶栏（非 sticky，随 body 滚动） */}
+      {/* 顶栏（紧凑化，避免小窗口占用过多纵向空间） */}
       <div
-        className="bg-[var(--an-paper-2)] flex items-center justify-between gap-3 px-6 py-4"
-        style={{ borderBottom: '3px solid var(--an-ink)' }}
+        className="shrink-0 bg-[var(--an-paper-2)] flex items-center justify-between gap-3 px-3 sm:px-5 py-2"
+        style={{ borderBottom: '2px solid var(--an-ink)' }}
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <button
             onClick={onBack}
             className="an-pill"
+            style={{ minHeight: 28, padding: '4px 12px' }}
           >
-            <span className="inline-flex items-center gap-1"><Icon name="back" size={16} /> 返回</span>
+            <span className="inline-flex items-center gap-1"><Icon name="back" size={14} /> 返回</span>
           </button>
           <h1
-            className="text-[var(--an-ink)] flex items-center gap-2"
-            style={{ fontFamily: 'var(--an-font-display)', fontSize: 22 }}
+            className="text-[var(--an-ink)] flex items-center gap-1.5"
+            style={{ fontFamily: 'var(--an-font-display)', fontSize: 19 }}
           >
-            <Icon name="folder" size={20} /> 资源库
+            <Icon name="folder" size={18} /> 资源库
           </h1>
         </div>
       </div>
 
-      {/* 顶部主 Tab 切换（4 个：图片 / 人物模板 / 寻找素材 / BGM） */}
+      {/* 顶部主 Tab 切换（图片 / 图片处理 / BGM / 人物模板 / 寻找素材）；窄屏横向滚动 */}
       <div
-        className="flex items-center gap-2 px-6 py-3"
-        style={{ borderBottom: '3px solid var(--an-ink)', background: 'var(--an-paper)' }}
+        className="shrink-0 flex items-center gap-1.5 px-3 sm:px-5 py-1.5 overflow-x-auto an-scroll-x"
+        style={{ borderBottom: '2px solid var(--an-ink)', background: 'var(--an-paper)' }}
       >
         {TABS.map((t) => {
           const active = activeTab === t.key;
@@ -74,9 +75,10 @@ export function ResourceLibraryPage({ onBack, onShowAuthor }: ResourceLibraryPag
             <button
               key={t.key}
               onClick={() => setActiveTab(t.key)}
-              className={`an-pill px-5 h-9 ${active ? 'is-active' : ''}`}
+              className={`an-pill px-3 shrink-0 whitespace-nowrap ${active ? 'is-active' : ''}`}
+              style={{ minHeight: 28, padding: '4px 12px' }}
             >
-              <Icon name={t.icon} size={16} />
+              <Icon name={t.icon} size={14} />
               {t.label}
             </button>
           );
@@ -84,14 +86,14 @@ export function ResourceLibraryPage({ onBack, onShowAuthor }: ResourceLibraryPag
       </div>
 
       {/* 内容区 */}
-      <div className="flex-1 overflow-hidden px-4 md:px-6 py-5" style={{ width: '100%', maxWidth: 1180, margin: '0 auto' }}>
-        <div className="anke-card h-full w-full overflow-hidden">
+      <div className="flex-1 min-h-0 overflow-hidden px-2.5 sm:px-5 py-2 sm:py-3" style={{ width: '100%', maxWidth: 1180, margin: '0 auto' }}>
+        <div className="anke-card h-full w-full overflow-hidden min-h-0 flex flex-col">
           {activeTab === 'image' && <ImageLibraryPanel />}
           {activeTab === 'imageTools' && <ImageWorkbenchPanel />}
           {activeTab === 'template' && <TemplatesPanel onShowAuthor={onShowAuthor} />}
           {activeTab === 'material' && <FindMaterialPanel />}
           {activeTab === 'bgm' && (
-            <div className="h-full overflow-y-auto p-4">
+            <div className="flex-1 min-h-0 overflow-y-auto an-scroll-y p-3">
               <BgmLibraryPanel />
             </div>
           )}

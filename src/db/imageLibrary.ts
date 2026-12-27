@@ -135,7 +135,7 @@ export async function moveImageLibraryItem(
 // 改动 v3：资源库图片重命名 / 跨文件夹移动（DB + 内存双路径）
 export async function updateImageLibraryItem(
   id: string,
-  patch: { filename?: string; url?: string; folderId?: string | null },
+  patch: { filename?: string; url?: string; folderId?: string | null; source?: 'local' | 'url' },
 ): Promise<ImageLibraryItem | null> {
   if (window.dbAPI?.updateImageLibraryItem) {
     return window.dbAPI.updateImageLibraryItem(id, patch);
@@ -145,6 +145,7 @@ export async function updateImageLibraryItem(
   if (patch.filename !== undefined) item.filename = patch.filename;
   if (patch.url !== undefined) item.url = patch.url;
   if (patch.folderId !== undefined) item.folderId = patch.folderId;
+  if (patch.source !== undefined) item.source = patch.source;
   return item;
 }
 

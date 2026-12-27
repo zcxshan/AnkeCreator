@@ -21,7 +21,12 @@ import { type RichTextEditorCommands } from '../../editor/tiptap/TiptapEditorPan
 import { VisualEditorPane } from '../editor/VisualEditorPane';
 import { WordCount, computeSectionWordCount } from '../editor/WordCount';
 import { isDiceCardInEditor } from '../../editor/tiptap/diceLookup';
-import { createDiceId } from '../../utils/diceEngine';
+import {
+  createDiceId,
+  validateOptionPointValues,
+  validateOptionCoverage,
+  compressValuesToDisplay,
+} from '../../utils/diceEngine';
 import { OutlineTree } from '../outline/OutlineTree';
 import { OutlineEditor } from '../outline/OutlineEditor';
 import { SyncDialog } from '../common/SyncDialog';
@@ -30,11 +35,13 @@ import { Modal } from '../common/Modal';
 import { useToastStore } from '../../store/toastStore';
 import { useSettingStore } from '../../store/settingStore';
 import { UploadProgressDialog } from '../common/UploadProgressDialog';
+import { SectionLoadingOverlay } from '../common/LoadingState';
 import { LocalModeBanner } from '../common/LocalModeBanner';
 import { validateBBCode, type BBCodeError } from '../../utils/bbcodeValidator';
 import { bbcodeToHtml } from '../../utils/ngaBBCodeToHtml';
 import { htmlToNGABBCode } from '../../utils/ngaHtmlToBBCode';
 import { exportSectionAsImages } from '../../utils/sectionImageExport';
+import { askConfirm } from '../common/confirmPrompt';
 import { isCapacitor, isElectron } from '../../utils/platform';
 import { Keyboard } from '@capacitor/keyboard';
 import { BBCodeEditor } from '../editor/BBCodeEditor';
@@ -43,6 +50,9 @@ import { EditorBreadcrumb, BottomStatusBar } from '../editor/EditorStatusBar';
 import { NgaLinkDialog } from '../editor/NgaLinkDialog';
 import { NgaSendDialog } from '../editor/NgaSendDialog';
 import { NgaUpdateDialog, type NgaUpdateMeta } from '../editor/NgaUpdateDialog';
+import { NgaScheduleDialog } from '../editor/NgaScheduleDialog';
+import { useNgaScheduleStore } from '../../store/ngaSchedulerStore';
+import { NGA_LINK_UPDATED_EVENT } from '../../utils/ngaScheduleRunner';
 import {
   buildAppendRows,
   resolveAppendTarget,
@@ -56,6 +66,24 @@ interface EditorPageProps {
 }
 
 type EditorPanelKey = 'outline' | 'character';
+
+/** 校验选项骰子是否可以插入编辑界面；返回 null 表示通过 */
+function validateOptionDiceForInsert(payload: DiceBlockPayloadV2): string | null {
+  const cfg = payload?.config;
+  if (!cfg || cfg.kind !== 'option') return null;
+  const faces = Math.max(1, Math.floor(cfg.faces ?? 2));
+  const options = cfg.options ?? [];
+  const pointError = validateOptionPointValues(options, faces);
+  if (pointError) return pointError;
+  const coverage = validateOptionCoverage(options, faces);
+  if (!coverage.ok) {
+    const parts: string[] = [];
+    if (coverage.missing.length > 0) parts.push(`缺: ${compressValuesToDisplay(coverage.missing)}`);
+    if (coverage.overlaps.length > 0) parts.push(`重复: ${compressValuesToDisplay(coverage.overlaps)}`);
+    return `覆盖校验失败（${parts.join('，')}）`;
+  }
+  return null;
+}
 
 /** 基于 HTML 字符串统计字数（用于 contenteditable 编辑器）。
  * 规则：
@@ -220,8 +248,13 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
   const [ngaSendSectionId, setNgaSendSectionId] = useState<string | null>(null);
   // 从 NGA 更新：按已关联帖子爬取楼层 → 追加到作品末尾
   const [ngaUpdateOpen, setNgaUpdateOpen] = useState(false);
+  // 按时发布更新：选择节与发布时间，到点自动发送至 NGA
+  const [ngaScheduleOpen, setNgaScheduleOpen] = useState(false);
   const [ngaSending, setNgaSending] = useState(false);
   const ngaCookies = useSettingStore((s) => s.ngaCookies);
+  const pendingScheduleCount = useNgaScheduleStore(
+    (s) => s.tasks.filter((t) => t.storyId === activeStoryId).length,
+  );
   // 编辑器视图模式：'visual' = 富文本 contenteditable；'bbcode' = 纯文本 BBCode
   const [editorMode, setEditorMode] = useState<'visual' | 'bbcode'>('visual');
   // 样式工具面板折叠态（与「导出图片」工具行合并，折叠后不再占据独立一行）
@@ -365,6 +398,8 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
   const richTextEditorCommandsRef = useRef<RichTextEditorCommands | null>(null);
   const [selectedImage, setSelectedImage] = useState<{ width: number; height: number; src?: string; dataSize?: string } | null>(null);
   const [exportingImage, setExportingImage] = useState(false);
+  // 导出进度（多张拆分时显示「2/5」）
+  const [exportImageProgress, setExportImageProgress] = useState<{ done: number; total: number } | null>(null);
   const [leftSidebarWidth, setLeftSidebarWidth] = useState(260);
   const [rightSidebarWidth, setRightSidebarWidth] = useState(360);
   // 用户手动拖动记忆值（窗口放大后恢复到此值）
@@ -372,6 +407,8 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
   const userRightWidthRef = useRef(360);
   // 桌面端右栏折叠（窄窗口自动折叠，可手动展开）
   const [rightSidebarCollapsed, setRightSidebarCollapsed] = useState(false);
+  // 桌面端左栏（目录）折叠：手动收起，释放正文宽度
+  const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(false);
   // 移动端 + 窄窗口响应式侧栏宽度：窗口缩小时自动收缩，窗口放大时恢复用户设定值
   useEffect(() => {
     const updateForViewport = () => {
@@ -552,6 +589,17 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
     };
   }, [activeStoryId]);
 
+  // 定时发布在后台成功后，同步更新当前编辑页的 NGA 关联状态（楼层记录）
+  useEffect(() => {
+    const onLinkUpdated = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ storyId?: string; link?: StoryNgaLink }>).detail;
+      if (!detail?.storyId || detail.storyId !== activeStoryId || !detail.link) return;
+      setNgaLink(detail.link);
+    };
+    window.addEventListener(NGA_LINK_UPDATED_EVENT, onLinkUpdated);
+    return () => window.removeEventListener(NGA_LINK_UPDATED_EVENT, onLinkUpdated);
+  }, [activeStoryId]);
+
   /** 读取指定节的 BBCode：当前节优先取编辑区实时内容，其它节取持久化缓存 */
   const resolveSectionBbcode = useCallback(async (sectionId: string): Promise<string> => {
     const st = useEditorStore.getState();
@@ -630,6 +678,16 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
     setNgaSendSectionId(sectionId ?? null);
     setNgaSendOpen(true);
   }, [ngaLink, ngaCookies]);
+
+  /** 打开「按时发布更新」弹窗 */
+  const openNgaScheduleDialog = useCallback(() => {
+    if (!isElectron) {
+      useToastStore.getState().showToast('按时发布更新仅在桌面版可用', 'error');
+      return;
+    }
+    if (!activeStoryId) return;
+    setNgaScheduleOpen(true);
+  }, [activeStoryId]);
 
   /** 打开「从 NGA 更新」弹窗（需已关联帖子） */
   const openNgaUpdateDialog = useCallback(() => {
@@ -745,6 +803,11 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
   const handleInsertUnrolledDice = useCallback((_: string, payloadSnapshot: string) => {
     try {
       const payload = JSON.parse(payloadSnapshot);
+      const invalidReason = validateOptionDiceForInsert(payload);
+      if (invalidReason) {
+        setToast(`选项骰子未通过校验：${invalidReason}`);
+        return;
+      }
       // 生成全新 config.id，让插入的骰子与原骰子完全独立
       payload.config = { ...payload.config, id: createDiceId() };
       payload.id = `dice-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -815,18 +878,32 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
     [editorMode, activeSectionId, commitBbcodeDraftToContent, setBbcodeDraftValue],
   );
 
-  // 当前节导出为图片：单图 / 自动拆分 / 超限拒绝（实现见 utils/sectionImageExport）
+  // 当前节导出为图片：默认只导出一张；内容过长时询问改为多张导出还是取消
   const handleExportSectionAsImage = async () => {
     const el = visualEditorRef.current;
     if (!el) return;
     setExportingImage(true);
+    setExportImageProgress(null);
     try {
-      const result = await exportSectionAsImages(el, { title: section?.title || '当前节' });
+      const result = await exportSectionAsImages(el, {
+        title: section?.title || '当前节',
+        onProgress: (done, total) => {
+          if (total > 1) setExportImageProgress({ done, total });
+        },
+        confirmSplit: ({ chunks, chars }) =>
+          askConfirm({
+            title: '当前节内容过长',
+            message: `当前节约有 ${chars} 字，一张图片放不下，需要拆分为 ${chunks} 张图片才能完整导出。\n\n是否改为多张图片全部导出？`,
+            confirmText: `多张导出（${chunks} 张）`,
+            cancelText: '取消',
+          }),
+      });
       useToastStore
         .getState()
         .showToast(result.message, result.type, result.duration ? { duration: result.duration } : undefined);
     } finally {
       setExportingImage(false);
+      setExportImageProgress(null);
     }
   };
 
@@ -1009,6 +1086,22 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
                   <Icon name="refresh" size={15} />
                 </button>
                 <button
+                  onClick={openNgaScheduleDialog}
+                  className="text-[var(--text-secondary)] shrink-0 w-9 h-9 flex items-center justify-center rounded-lg relative"
+                  title={`按时发布更新${pendingScheduleCount > 0 ? `（${pendingScheduleCount} 个待发布）` : ''}`}
+                  aria-label="按时发布更新"
+                >
+                  <Icon name="clock" size={15} />
+                  {pendingScheduleCount > 0 && (
+                    <span
+                      className="absolute -top-0.5 -right-0.5 min-w-[14px] h-[14px] px-1 rounded-full text-[9px] leading-[14px] text-center font-bold"
+                      style={{ background: 'var(--an-pink)', color: '#3a2340', border: '1.5px solid var(--an-ink)' }}
+                    >
+                      {pendingScheduleCount}
+                    </span>
+                  )}
+                </button>
+                <button
                   onClick={() => openNgaSendDialog()}
                   disabled={ngaSending || !section}
                   className="text-[var(--accent)] shrink-0 w-9 h-9 flex items-center justify-center rounded-lg disabled:opacity-40"
@@ -1046,7 +1139,7 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
           >
             {([
               { key: 'outline', icon: 'pen', label: '大纲' },
-              { key: 'character', icon: 'theater', label: '人物' },
+              { key: 'character', icon: 'users', label: '人物' },
             ] as Array<{ key: EditorPanelKey; icon: IconName; label: string }>).map((item) => (
               <button
                 key={item.label}
@@ -1077,7 +1170,13 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
                   title="把当前节导出为图片"
                 >
                   <Icon name={exportingImage ? 'hourglass' : 'camera'} size={16} />
-                  <span>{exportingImage ? '导出中' : '导出'}</span>
+                  <span>
+                    {exportingImage
+                      ? exportImageProgress
+                        ? `${exportImageProgress.done}/${exportImageProgress.total}`
+                        : '导出中'
+                      : '导出'}
+                  </span>
                 </button>
               </>
             )}
@@ -1104,7 +1203,7 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
             title="阅读模式"
           >
             <Icon name="bookText" size={14} />
-            <span className="hidden md:inline">阅读</span>
+            <span className="hidden lg:inline">阅读</span>
           </button>
         )}
 
@@ -1152,7 +1251,7 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
             title={ngaLink?.thread ? `已关联：${ngaLink.thread.url}` : '关联 NGA 帖子'}
           >
             <Icon name="link" size={14} />
-            <span className="hidden md:inline">{ngaLink?.thread ? '已关联 NGA' : '关联 NGA'}</span>
+            <span className="hidden lg:inline">{ngaLink?.thread ? '已关联 NGA' : '关联 NGA'}</span>
           </button>
           <button
             onClick={openNgaUpdateDialog}
@@ -1162,7 +1261,25 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
             aria-label="从 NGA 更新"
           >
             <Icon name="refresh" size={14} />
-            <span className="hidden md:inline">更新</span>
+            <span className="hidden lg:inline">更新</span>
+          </button>
+          <button
+            onClick={openNgaScheduleDialog}
+            className="h-8 px-2.5 text-xs rounded-full flex items-center gap-1 text-[var(--an-ink)] hover:bg-[var(--an-pink-soft)] transition-colors relative"
+            style={{ background: 'var(--an-card)', border: '2px solid var(--an-ink)' }}
+            title={`按时发布更新${pendingScheduleCount > 0 ? `（${pendingScheduleCount} 个待发布）` : ''}`}
+            aria-label="按时发布更新"
+          >
+            <Icon name="clock" size={14} />
+            <span className="hidden lg:inline">按时发布</span>
+            {pendingScheduleCount > 0 && (
+              <span
+                className="min-w-[16px] h-[16px] px-1 rounded-full text-[10px] leading-[16px] text-center font-bold"
+                style={{ background: 'var(--an-pink)', color: '#3a2340', border: '1.5px solid var(--an-ink)' }}
+              >
+                {pendingScheduleCount}
+              </span>
+            )}
           </button>
           <button
             onClick={() => openNgaSendDialog()}
@@ -1172,7 +1289,7 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
             title="发送至 NGA"
           >
             <Icon name="upload" size={14} />
-            <span className="hidden md:inline">{ngaSending ? '发送中…' : '发送至 NGA'}</span>
+            <span className="hidden lg:inline">{ngaSending ? '发送中…' : '发送至 NGA'}</span>
           </button>
           <span
             className="an-badge text-xs"
@@ -1190,12 +1307,13 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
 
       {/* 主体：编辑区常驻；设定备忘录 / 大纲 / 人物角色 通过弹窗查看 */}
       {!focusMode && (
-        <div className="flex-1 flex flex-col md:flex-row overflow-hidden min-h-0 relative md:min-h-[500px]">
+        <div className="flex-1 flex flex-col md:flex-row overflow-hidden min-h-0 relative md:min-h-[300px]">
           {/* ===== 桌面端：3 列布局（目录 + 编辑区 + 右侧栏） ===== */}
-          {!isMobile && (
+          {!isMobile && !leftSidebarCollapsed && (
             <>
-              <div className="ed-pane--left shrink-0 flex flex-col overflow-hidden overflow-y-auto" style={{ width: leftSidebarWidth }}>
+              <div className="ed-pane--left shrink-0 flex flex-col overflow-hidden min-h-0" style={{ width: leftSidebarWidth }}>
                 <DirectoryTree
+                  onCollapse={() => setLeftSidebarCollapsed(true)}
                   volumes={volumes}
                   chapters={chapters}
                   sections={sections}
@@ -1270,6 +1388,18 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
             </>
           )}
 
+          {/* 桌面端左栏折叠状态：显示展开按钮 */}
+          {!isMobile && leftSidebarCollapsed && (
+            <button
+              onClick={() => setLeftSidebarCollapsed(false)}
+              title="展开目录面板"
+              aria-label="展开目录面板"
+              className="bg-[var(--bg-card)] border-[color:var(--border-color)] text-[var(--text-secondary)] cursor-pointer shrink-0 flex items-center justify-center w-6 border-r transition-colors hover:text-[var(--accent)]"
+            >
+              <Icon name="chevronRight" size={14} />
+            </button>
+          )}
+
           <div className="flex-1 min-w-0 flex flex-col overflow-hidden min-h-0">
           <main
             className="flex-1 min-w-0 flex flex-col overflow-hidden"
@@ -1290,31 +1420,32 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
                   <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
                     {!isMobile && (
                       <div
-                        className="bg-[var(--bg-card)] border-b border-b-[color:var(--border-color)] text-[var(--text-secondary)] shrink-0 flex items-center gap-2 px-3 py-1 text-xs"
+                        className="shrink-0 flex items-center gap-2 px-3 py-1.5 text-[11.5px] text-[var(--text-secondary)]"
+                        style={{ background: 'var(--an-paper-2)', borderBottom: '1px solid var(--an-ink-faint)' }}
                       >
                         <button
                           type="button"
                           onClick={() => setStylePanelCollapsed((v) => !v)}
-                          className="px-2 py-1 rounded text-xs ancke-btn"
+                          className="an-chip"
                           title={stylePanelCollapsed ? '展开样式工具' : '折叠样式工具'}
                         >
-                          <span className="inline-flex items-center gap-1">
-                            <Icon name="palette" size={14} />
-                            样式
-                            <Icon name={stylePanelCollapsed ? 'chevronRight' : 'chevronDown'} size={13} />
-                          </span>
+                          <Icon name="palette" size={13} />
+                          样式
+                          <Icon name={stylePanelCollapsed ? 'chevronRight' : 'chevronDown'} size={12} />
                         </button>
                         <button
                           type="button"
                           onClick={handleExportSectionAsImage}
-                          className="px-2 py-1 rounded text-xs ancke-btn"
+                          className="an-chip"
                           title="把当前节导出为图片"
                           disabled={exportingImage}
                         >
-                          <span className="inline-flex items-center gap-1">
-                            <Icon name={exportingImage ? 'hourglass' : 'camera'} size={14} />
-                            {exportingImage ? '导出中...' : '导出图片'}
-                          </span>
+                          <Icon name={exportingImage ? 'hourglass' : 'camera'} size={13} />
+                          {exportingImage
+                            ? exportImageProgress
+                              ? `导出中 ${exportImageProgress.done}/${exportImageProgress.total}`
+                              : '导出中…'
+                            : '导出图片'}
                         </button>
                       </div>
                     )}
@@ -1376,14 +1507,7 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
                     )}
                   </div>
                 )}
-                {sectionLoading && (
-                  <div className="bg-[var(--scrim-soft)] absolute inset-0 flex items-center justify-center z-10">
-                    <div className="text-[var(--text-secondary)] flex items-center gap-2 text-sm">
-                      <div className="animate-spin w-4 h-4 border-2 border-current border-t-transparent rounded-full" />
-                      加载中...
-                    </div>
-                  </div>
-                )}
+                {sectionLoading && <SectionLoadingOverlay label="正在加载本节内容…" />}
               </div>
             ) : (
               <div
@@ -1419,7 +1543,7 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
                     { key: 'properties', icon: 'settings', label: '属性' },
                     { key: 'dice', icon: 'dices', label: '骰子' },
                     { key: 'gallery', icon: 'image', label: '资源库' },
-                    { key: 'characters', icon: 'theater', label: '人物' },
+                    { key: 'characters', icon: 'users', label: '人物' },
                   ] as const).map((t) => {
                     const active = rightPanelTab === t.key;
                     return (
@@ -1647,14 +1771,14 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
       <Modal
         open={panelModal !== null}
         onClose={() => setPanelModal(null)}
-        contentClassName="flex flex-col overflow-hidden w-[min(1120px,94vw)] h-[min(86vh,880px)] max-md:w-screen max-md:h-screen max-md:rounded-none"
+        contentClassName="flex flex-col overflow-hidden w-[min(1120px,94vw)] h-[min(86vh,880px)] max-md:w-screen max-md:h-screen max-md:max-h-none max-md:rounded-none"
       >
         <header
-          className="flex items-center justify-between px-4 py-2.5 shrink-0"
+          className="flex items-center justify-between px-3 md:px-4 py-2 md:py-2.5 shrink-0"
           style={{ background: 'var(--an-paper-2)', borderBottom: '3px solid var(--an-ink)' }}
         >
           <div className="text-[var(--an-ink)] flex items-center gap-1.5" style={{ fontFamily: 'var(--an-font-display)', fontSize: 16 }}>
-            <Icon name={panelModal === 'outline' ? 'pen' : 'theater'} size={16} />
+            <Icon name={panelModal === 'outline' ? 'pen' : 'users'} size={16} />
             {panelModal === 'outline' ? '大纲' : '人物角色'}
           </div>
           <button
@@ -1666,7 +1790,7 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
             ✕
           </button>
         </header>
-        <div className="flex-1 overflow-hidden min-h-0 flex">
+        <div className="flex-1 overflow-hidden min-h-0 flex flex-col md:flex-row">
           {panelModal === 'character' && (
             <CharacterPanel richTextEditorCommandsRef={richTextEditorCommandsRef} />
           )}
@@ -1678,27 +1802,27 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
                   setPanelModal(null);
                 }}
               />
-              <main className="bg-[var(--an-paper)] min-h-[0px] flex-1 flex flex-col overflow-hidden" style={{ borderLeft: '2px solid var(--an-ink)' }}>
+              <main className="bg-[var(--an-paper)] min-h-[0px] flex-1 flex flex-col overflow-hidden md:border-l-2 md:border-l-[color:var(--an-ink)]">
                 <div
-                  className="shrink-0 flex items-center justify-end gap-2 px-4 py-2"
-                  style={{ background: 'var(--an-paper-2)', borderBottom: '2px solid var(--an-ink)' }}
+                  className="shrink-0 flex flex-wrap items-center justify-end gap-1.5 md:gap-2 px-2.5 md:px-4 py-2"
+                  style={{ background: 'var(--an-paper-2)', borderBottom: '2px solid var(--an-ink)', borderTop: '2px solid var(--an-ink)' }}
                 >
                   <button
                     onClick={() => structureSync.openDialog('outline')}
-                    className="an-btn an-btn--sm an-btn--mint"
+                    className="an-btn an-btn--sm an-btn--mint text-[11px] md:text-xs"
                   >
                     <span className="inline-flex items-center gap-1">
-                      <Icon name="copy" size={14} />
-                      同步大纲到目录
+                      <Icon name="copy" size={13} />
+                      大纲 → 目录
                     </span>
                   </button>
                   <button
                     onClick={() => structureSync.openDialog('directory')}
-                    className="an-btn an-btn--sm an-btn--ghost"
+                    className="an-btn an-btn--sm an-btn--ghost text-[11px] md:text-xs"
                   >
                     <span className="inline-flex items-center gap-1">
-                      <Icon name="copy" size={14} />
-                      同步目录到大纲
+                      <Icon name="copy" size={13} />
+                      目录 → 大纲
                     </span>
                   </button>
                 </div>
@@ -1735,6 +1859,25 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
         threadUrl={ngaLink?.thread?.url ?? null}
         cookies={ngaCookies ?? ''}
         onAppend={handleAppendCollectedSections}
+      />
+
+      {/* 按时发布更新：选节 + 发布时间 → 到点自动发送至 NGA */}
+      <NgaScheduleDialog
+        open={ngaScheduleOpen}
+        onClose={() => setNgaScheduleOpen(false)}
+        storyId={activeStoryId}
+        storyTitle={story?.title || ''}
+        volumes={volumes}
+        chapters={chapters}
+        sections={sections}
+        ngaLink={ngaLink}
+        defaultSectionId={activeSectionId}
+        hasCookie={!!ngaCookies}
+        isElectron={isElectron}
+        onOpenLink={() => {
+          setNgaScheduleOpen(false);
+          setNgaLinkOpen(true);
+        }}
       />
 
       {/* Toast 提示 */}

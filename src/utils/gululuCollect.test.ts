@@ -122,7 +122,7 @@ describe('collectGululuToWorkJson', () => {
     ).rejects.toThrow('网络错误');
   });
 
-  it('主进程不可用（electronAPI 为 undefined）返回 ok:false', async () => {
+  it('抓取服务不可用（electronAPI 为 undefined）返回 ok:false', async () => {
     delete (global as any).window.electronAPI;
     const result = await collectGululuToWorkJson({
       url: 'https://www.gululu.world/book/1285',
@@ -131,7 +131,7 @@ describe('collectGululuToWorkJson', () => {
       workTitle: '测试',
     });
     expect(result.ok).toBe(false);
-    expect(result.error).toContain('主进程');
+    expect(result.error).toContain('不支持抓取');
   });
 
   // ---- 成功路径 ----

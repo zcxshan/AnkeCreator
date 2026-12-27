@@ -2,8 +2,11 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { HomePage } from './components/pages/HomePage';
 import { TitleBar } from './components/common/TitleBar';
 import { ToastContainer } from './components/common/Toast';
+import { PageLoading } from './components/common/LoadingState';
+import { ImageLightbox } from './components/common/ImageLightbox';
 import { ConfirmDialogHost } from './components/common/confirmPrompt';
 import { LocalImageWarningDialog } from './components/common/LocalImageWarningDialog';
+import { NgaScheduleRunner } from './components/editor/NgaScheduleRunner';
 import { MobileBottomNav } from './components/common/MobileBottomNav';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { useStoryStore } from './store/storyStore';
@@ -60,16 +63,6 @@ const PlaygroundHubPage = lazy(() =>
 const AuthorInfo = lazy(() =>
   import('./components/common/AuthorInfo').then((m) => ({ default: m.AuthorInfo }))
 );
-
-/** 懒加载页面的轻量占位（纯 CSS，避免额外依赖） */
-function PageLoading() {
-  return (
-    <div className="flex-1 min-h-[40vh] flex items-center justify-center text-[var(--text-muted)] text-xs">
-      <span className="inline-block w-4 h-4 mr-2 rounded-full border-2 border-[color:var(--accent)] border-t-transparent animate-spin" />
-      加载中…
-    </div>
-  );
-}
 
 type Route = 'home' | 'works' | 'editor' | 'reader' | 'resource-library' | 'tutorial' | 'anjia-collect' | 'anke-collect' | 'find-anke' | 'dice-playground' | 'creation-log' | 'wheel-playground' | 'discovery' | 'playground';
 
@@ -327,7 +320,9 @@ function App() {
   // TitleBar 位于所有页面顶部（仅 Electron 无边框窗口显示；Capacitor / Web 走系统状态栏沉浸式）
   const renderWithTitleBar = (content: React.ReactNode) => (
     <div
-      className="w-full bg-[var(--bg-page)] text-[var(--text-primary)] flex flex-col min-h-screen"
+      className="w-full h-full min-h-0 bg-[var(--bg-page)] text-[var(--text-primary)] flex flex-col"
+      // 根容器固定为视口高度（#root height:100% + overflow:hidden），
+      // 让 .anke-app-content 成为唯一的纵向滚动区，页面内 h-full + min-h-0 的面板才能正常滚动。
       // 键盘弹出时把根容器高度收缩到键盘上沿，页面内部（编辑区）随之让出空间。
       // 必须同时把 min-height 归零，否则 min-h-screen 会覆盖 height。
       style={
@@ -362,10 +357,14 @@ function App() {
         />
       )}
       <ToastContainer />
+      {/* 全局图片放大查看（双击图片触发） */}
+      <ImageLightbox />
       {/* 全局命令式确认框宿主（askConfirm），统一替代原生 window.confirm */}
       <ConfirmDialogHost />
       {/* 全局唯一的本地上传警告弹窗（订阅 imageWarningStore.open） */}
       <LocalImageWarningDialog />
+      {/* 全局按时发布更新执行器（切换页面后仍持续检查待发布任务） */}
+      <NgaScheduleRunner />
     </div>
   );
 

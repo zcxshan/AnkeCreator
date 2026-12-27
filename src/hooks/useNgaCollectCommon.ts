@@ -8,6 +8,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSettingStore } from '../store/settingStore';
 import { useToastStore } from '../store/toastStore';
 import { parseThreadUrl } from '../utils/ngaCrawler';
+import { isCapacitor } from '../utils/platform';
+import {
+  onNgaCollectProgress,
+  fetchNgaThreadInfoAny,
+  pauseNgaCollectAny,
+  cancelNgaCollectAny,
+  decideNgaCollectAny,
+} from '../utils/mobileCrawler';
 
 export interface NgaDecisionState {
   open: boolean;
@@ -54,11 +62,10 @@ export function useNgaCollectCommon({ mode, active }: UseNgaCollectCommonOptions
   });
   const [currentTaskId, setCurrentTaskId] = useState(0);
 
-  // 订阅实时进度事件（仅活跃时）
+  // 订阅实时进度事件（仅活跃时）：桌面订阅 IPC，安卓订阅本机抓取事件
   useEffect(() => {
     if (!active) return;
-    if (!window.electronAPI?.onNgaCollectProgress) return;
-    const unsub = window.electronAPI.onNgaCollectProgress((p: any) => {
+    const unsub = onNgaCollectProgress((p: any) => {
       setProgress({ current: p.current, total: p.total });
       setProgressMessage(p.message);
       if (p.taskId) setCurrentTaskId(p.taskId);
@@ -106,13 +113,13 @@ export function useNgaCollectCommon({ mode, active }: UseNgaCollectCommonOptions
       showToast('链接格式无效，请检查是否包含 tid=XXX 参数', 'error');
       return;
     }
-    if (!window.electronAPI?.fetchNgaThreadInfo) {
-      showToast('自动检测仅支持 Electron 应用', 'error');
+    if (!window.electronAPI?.fetchNgaThreadInfo && !isCapacitor) {
+      showToast('自动检测仅支持桌面版或安卓 App', 'error');
       return;
     }
     setDetecting(true);
     try {
-      const res = await window.electronAPI.fetchNgaThreadInfo(
+      const res = await fetchNgaThreadInfoAny(
         trimmedUrl,
         cookies || undefined,
       );
@@ -143,9 +150,8 @@ export function useNgaCollectCommon({ mode, active }: UseNgaCollectCommonOptions
 
   /** 暂停/恢复抓取 */
   const handleTogglePause = async () => {
-    if (!window.electronAPI?.pauseNgaCollect) return;
     try {
-      const res = await window.electronAPI.pauseNgaCollect();
+      const res = await pauseNgaCollectAny();
       setPaused(res.paused);
       showToast(res.paused ? '已暂停' : '已恢复', 'info');
     } catch (e) {
@@ -155,12 +161,8 @@ export function useNgaCollectCommon({ mode, active }: UseNgaCollectCommonOptions
 
   /** 取消抓取 */
   const handleCancel = async () => {
-    if (!window.electronAPI?.cancelNgaCollect) {
-      showToast('当前环境不支持取消', 'error');
-      return;
-    }
     try {
-      const res: any = await window.electronAPI.cancelNgaCollect();
+      const res: any = await cancelNgaCollectAny();
       if (res?.ok === false) {
         showToast(`取消失败：${res?.error ?? '未知错误'}`, 'error');
         return;
@@ -174,7 +176,7 @@ export function useNgaCollectCommon({ mode, active }: UseNgaCollectCommonOptions
   /** 决策弹窗：continue/stop/skip */
   const handleDecide = async (d: 'continue' | 'stop' | 'skip') => {
     if (decision.taskId) {
-      await window.electronAPI?.decideNgaCollect?.(decision.taskId, d);
+      await decideNgaCollectAny(decision.taskId, d);
     }
     setDecision((prev) => ({ ...prev, open: false }));
   };

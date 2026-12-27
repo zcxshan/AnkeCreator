@@ -9,7 +9,7 @@
 // **不**写 base64 data URL 到数据库（确保图片 URL 一定可访问）
 // ============================================================
 
-import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { BrowserWindow, dialog, ipcMain, net, shell } from 'electron'
 import path from 'path'
 import fs from 'fs'
 import crypto from 'crypto'
@@ -432,6 +432,60 @@ export function registerImageIpc(getWindow: () => BrowserWindow | null): void {
           'application/octet-stream'
         const dataUrl = `data:${mime};base64,${data.toString('base64')}`
         return { ok: true, dataUrl }
+      } catch (e) {
+        return { ok: false, error: (e as Error).message || '读取失败' }
+      }
+    },
+  )
+
+  // 导出图片用：主进程代理下载 http(s) 图片并转 data URL
+  // 渲染层 fetch 会受 CORS 限制，NGA 图床还会校验 Referer；
+  // 这里在主进程直连并校验响应确实是图片（被防盗链返回 HTML 时明确失败，由调用方用占位图兜底）。
+  ipcMain.handle(
+    'image:fetchAsDataUrl',
+    async (
+      _e,
+      payload: { url: string },
+    ): Promise<{ ok: boolean; dataUrl?: string; error?: string }> => {
+      try {
+        const raw = String(payload?.url || '').trim()
+        if (!/^https?:\/\//i.test(raw)) return { ok: false, error: '仅支持 http(s) 图片地址' }
+        const u = new URL(raw)
+        const host = u.hostname.toLowerCase()
+        const isNga = ['nga.cn', 'ngabbs.com', 'nga.178.com', 'nga.com'].some(
+          (suffix) => host === suffix || host.endsWith(`.${suffix}`),
+        )
+        const headers: Record<string, string> = {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
+        }
+        if (isNga) headers.Referer = 'https://bbs.nga.cn/'
+        const res = await net.fetch(raw, { headers })
+        if (!res.ok) return { ok: false, error: `HTTP ${res.status}` }
+        const buffer = Buffer.from(await res.arrayBuffer())
+        if (buffer.length === 0) return { ok: false, error: '图片内容为空' }
+        if (buffer.length > 30 * 1024 * 1024) return { ok: false, error: '图片超过 30MB' }
+        const contentType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+        let mime = contentType
+        if (!mime.startsWith('image/')) {
+          const head = buffer.subarray(0, 64).toString('latin1').toLowerCase()
+          if (head.includes('<!doctype') || head.includes('<html')) {
+            return { ok: false, error: '返回的不是图片（可能被防盗链拦截）' }
+          }
+          const ext = path.extname(u.pathname).toLowerCase()
+          mime =
+            ext === '.png'
+              ? 'image/png'
+              : ext === '.webp'
+                ? 'image/webp'
+                : ext === '.gif'
+                  ? 'image/gif'
+                  : ext === '.svg'
+                    ? 'image/svg+xml'
+                    : 'image/jpeg'
+        }
+        return { ok: true, dataUrl: `data:${mime};base64,${buffer.toString('base64')}` }
       } catch (e) {
         return { ok: false, error: (e as Error).message || '读取失败' }
       }

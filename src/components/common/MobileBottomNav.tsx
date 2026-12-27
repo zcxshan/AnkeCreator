@@ -8,6 +8,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { isCapacitor } from '../../utils/platform';
+import { STORAGE_KEYS, readRaw, removeRaw, writeRaw } from '../../utils/storageKeys';
 import { useThemeStore } from '../../store/themeStore';
 import { Icon, type IconName } from './Icon';
 import { SettingsDialog } from './SettingsDialog';
@@ -66,16 +67,16 @@ const THEME_OPTIONS: Array<{ key: ThemeChoice; label: string; icon: IconName }> 
   { key: 'system', label: '跟随系统', icon: 'monitor' },
 ];
 
-// 记录用户的主题选择意图（与 themeStore 的 'anke:theme-mode' 分开存）
-const THEME_CHOICE_KEY = 'anke:theme-choice';
+// 记录用户的主题选择意图（与 themeStore 的 themeMode 分开存）
+const THEME_CHOICE_KEY = STORAGE_KEYS.themeChoice;
 
 function readThemeChoice(): ThemeChoice {
   try {
     if (typeof localStorage === 'undefined') return 'system';
-    const v = localStorage.getItem(THEME_CHOICE_KEY);
+    const v = readRaw(THEME_CHOICE_KEY);
     if (v === 'light' || v === 'dark' || v === 'system') return v;
     // 没有显式 choice 时：若 store 已写入具体 mode（桌面端 toggle 留下的），沿用之
-    const mode = localStorage.getItem('anke:theme-mode');
+    const mode = readRaw(STORAGE_KEYS.themeMode);
     if (mode === 'light' || mode === 'dark') return mode;
   } catch {
     // ignore
@@ -101,9 +102,10 @@ export function MobileBottomNav({ route, onChangeRoute, onShowAuthor, hasActiveS
     return () => mql.removeEventListener?.('change', handler);
   }, [themeChoice, setMode]);
 
-  // 安卓版过滤掉"收集安价/收集安科/寻找安科"（依赖 Electron IPC，桌面端专属）
+  // 安卓端收集安价/收集安科已支持本机抓取（CapacitorHttp），
+  // 仅"寻找安科"仍依赖桌面端搜索能力，继续隐藏
   const visibleMoreItems = useMemo(
-    () => MORE_ITEMS.filter((it) => it.key !== 'anjia-collect' && it.key !== 'anke-collect' && it.key !== 'find-anke'),
+    () => MORE_ITEMS.filter((it) => it.key !== 'find-anke'),
     [],
   );
 
@@ -148,18 +150,10 @@ export function MobileBottomNav({ route, onChangeRoute, onShowAuthor, hasActiveS
 
   const handleThemeChoice = (choice: ThemeChoice) => {
     setThemeChoice(choice);
-    try {
-      localStorage.setItem(THEME_CHOICE_KEY, choice);
-    } catch {
-      // ignore
-    }
+    writeRaw(THEME_CHOICE_KEY, choice);
     if (choice === 'system') {
       // 清除显式 mode，让主题跟随系统；用当前系统偏好写入一次以同步 store
-      try {
-        localStorage.removeItem('anke:theme-mode');
-      } catch {
-        // ignore
-      }
+      removeRaw(STORAGE_KEYS.themeMode);
       const sysDark =
         typeof window !== 'undefined' && window.matchMedia
           ? window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -208,11 +202,11 @@ export function MobileBottomNav({ route, onChangeRoute, onShowAuthor, hasActiveS
                 <button
                   key={item.key}
                   onClick={() => handleMoreItem(item.key)}
-                  className="flex flex-col items-center gap-1 py-3 rounded-[var(--an-radius-sm)] active:opacity-70 text-[var(--an-ink)]"
-                  style={{ background: 'var(--an-paper-2)', border: '2px solid var(--an-ink)' }}
+                  className="flex flex-col items-center justify-center gap-1.5 py-3 rounded-[var(--an-radius-sm)] active:opacity-70 text-[var(--an-ink)]"
+                  style={{ background: 'var(--an-card)', border: '2px solid var(--an-ink)' }}
                 >
-                  <span className="flex justify-center"><Icon name={item.icon} size={24} /></span>
-                  <span className="text-[var(--text-primary)] text-xs">
+                  <span className="flex justify-center"><Icon name={item.icon} size={22} /></span>
+                  <span className="text-[var(--text-primary)] text-[11.5px] leading-none">
                     {item.label}
                   </span>
                 </button>
@@ -275,17 +269,21 @@ export function MobileBottomNav({ route, onChangeRoute, onShowAuthor, hasActiveS
               key={tab.key}
               onClick={() => !disabled && handleTabClick(tab.key)}
               disabled={disabled}
-              className="flex-1 flex flex-col items-center justify-center gap-0.5 active:scale-90 active:opacity-70 disabled:opacity-30 transition-transform"
+              className="flex-1 flex flex-col items-center justify-center active:scale-90 active:opacity-70 disabled:opacity-30 transition-transform"
               style={{
                 color: active ? 'var(--an-pink)' : 'var(--an-ink-soft)',
                 minHeight: 56,
-                paddingTop: 4,
+                gap: 3,
+                paddingTop: 5,
+                paddingBottom: 5,
                 borderTop: active ? '3px solid var(--an-pink)' : '3px solid transparent',
                 fontWeight: active ? 700 : 500,
               }}
             >
-              <span className="flex justify-center"><Icon name={tab.icon} size={20} /></span>
-              <span className="text-[12px] leading-none">{tab.label}</span>
+              <span className="flex justify-center"><Icon name={tab.icon} size={21} /></span>
+              <span className="leading-none" style={{ fontSize: 11, letterSpacing: '0.02em' }}>
+                {tab.label}
+              </span>
             </button>
           );
         })}

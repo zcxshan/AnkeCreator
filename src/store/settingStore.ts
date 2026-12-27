@@ -17,6 +17,29 @@ import {
 
 export type ImageStoreMode = 'remote' | 'local'
 
+/** NGA 图床默认帖子：安科版收集帖（上传后以回复形式发布到该帖） */
+export const DEFAULT_NGA_UPLOAD_THREAD_URL = 'https://bbs.nga.cn/read.php?tid=48119302'
+/** 旧默认值（带 _ff 参数），用于迁移已保存的设置 */
+const LEGACY_NGA_UPLOAD_THREAD_URL = 'https://bbs.nga.cn/read.php?tid=48119302&_ff=784'
+
+/** NGA 图床上传等待时间限制（秒）与默认值 */
+export const NGA_UPLOAD_INTERVAL_MIN_SEC = 1
+export const NGA_UPLOAD_INTERVAL_MAX_SEC = 30
+export const NGA_UPLOAD_INTERVAL_DEFAULT_SEC = 3
+
+/** 把用户输入的等待时间规范化为 [1, 30] 范围内的整数秒 */
+export function clampNgaUploadIntervalSec(value: unknown): number {
+  if (typeof value === 'string' && value.trim() === '') {
+    return NGA_UPLOAD_INTERVAL_DEFAULT_SEC
+  }
+  const n = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(n)) return NGA_UPLOAD_INTERVAL_DEFAULT_SEC
+  return Math.min(
+    NGA_UPLOAD_INTERVAL_MAX_SEC,
+    Math.max(NGA_UPLOAD_INTERVAL_MIN_SEC, Math.round(n)),
+  )
+}
+
 interface SettingState {
   imageStoreMode: ImageStoreMode
   setImageStoreMode: (m: ImageStoreMode) => void
@@ -39,6 +62,18 @@ interface SettingState {
   /** 编辑界面是否自动为不完整 url 补前缀 */
   ngaAutoPrefixEnabled: boolean
   setNgaAutoPrefixEnabled: (v: boolean) => void
+  /** NGA 图床使用的帖子 URL（用于解析上传版块 fid，默认安科版收集帖） */
+  ngaUploadThreadUrl: string
+  setNgaUploadThreadUrl: (v: string) => void
+  /** NGA 图床上传是否默认转 webp（默认 true，与 NGA 页面「默认转webp」一致） */
+  ngaUploadConvertWebp: boolean
+  setNgaUploadConvertWebp: (v: boolean) => void
+  /** NGA 图床上传是否加水印（默认 false = 默认无水印） */
+  ngaUploadWatermark: boolean
+  setNgaUploadWatermark: (v: boolean) => void
+  /** NGA 图床批量上传时，每张图片之间的等待时间（秒，1~30，默认 3 秒） */
+  ngaUploadIntervalSec: number
+  setNgaUploadIntervalSec: (v: number) => void
   /** 掷骰音效开关（默认 true） */
   soundEnabled: boolean
   setSoundEnabled: (v: boolean) => void
@@ -78,6 +113,15 @@ export const useSettingStore = create<SettingState>()(
       },
       ngaAutoPrefixEnabled: true,
       setNgaAutoPrefixEnabled: (v) => set({ ngaAutoPrefixEnabled: v }),
+      ngaUploadThreadUrl: DEFAULT_NGA_UPLOAD_THREAD_URL,
+      setNgaUploadThreadUrl: (v) => set({ ngaUploadThreadUrl: v.trim() || DEFAULT_NGA_UPLOAD_THREAD_URL }),
+      ngaUploadConvertWebp: true,
+      setNgaUploadConvertWebp: (v) => set({ ngaUploadConvertWebp: v }),
+      ngaUploadWatermark: false,
+      setNgaUploadWatermark: (v) => set({ ngaUploadWatermark: v }),
+      ngaUploadIntervalSec: NGA_UPLOAD_INTERVAL_DEFAULT_SEC,
+      setNgaUploadIntervalSec: (v) =>
+        set({ ngaUploadIntervalSec: clampNgaUploadIntervalSec(v) }),
       soundEnabled: true,
       setSoundEnabled: (v) => set({ soundEnabled: v }),
       diceSoundName: 'dice-roll.mp3',
@@ -88,6 +132,61 @@ export const useSettingStore = create<SettingState>()(
     {
       name: 'anke-creator-settings',
       version: 7,
+      /**
+       * 只持久化用户偏好：运行时扫描出来的可用音效列表不落盘，
+       * 避免每次启动扫描结果把 localStorage 反复改写。
+       */
+      partialize: (state) => ({
+        imageStoreMode: state.imageStoreMode,
+        localUploadEnabled: state.localUploadEnabled,
+        ngaCookies: state.ngaCookies,
+        ngaUrlPrefix: state.ngaUrlPrefix,
+        ngaUrlPatterns: state.ngaUrlPatterns,
+        ngaUrlPrefixes: state.ngaUrlPrefixes,
+        ngaAutoPrefixEnabled: state.ngaAutoPrefixEnabled,
+        ngaUploadThreadUrl: state.ngaUploadThreadUrl,
+        ngaUploadConvertWebp: state.ngaUploadConvertWebp,
+        ngaUploadWatermark: state.ngaUploadWatermark,
+        ngaUploadIntervalSec: state.ngaUploadIntervalSec,
+        soundEnabled: state.soundEnabled,
+        diceSoundName: state.diceSoundName,
+      }),
+      /**
+       * 合并持久化数据时做结构校验：老版本 / 被手工改坏的 localStorage
+       * 不应把 store 里的数组字段变成 undefined，导致设置页崩溃。
+       */
+      merge: (persisted, current) => {
+        const saved = (persisted ?? {}) as Partial<SettingState>
+        const patterns = Array.isArray(saved.ngaUrlPatterns) && saved.ngaUrlPatterns.length > 0
+          ? saved.ngaUrlPatterns
+          : current.ngaUrlPatterns
+        const prefixes = Array.isArray(saved.ngaUrlPrefixes) && saved.ngaUrlPrefixes.length > 0
+          ? saved.ngaUrlPrefixes
+          : current.ngaUrlPrefixes
+        return {
+          ...current,
+          ...saved,
+          ngaUrlPatterns: patterns,
+          ngaUrlPrefixes: prefixes,
+          imageStoreMode: saved.imageStoreMode === 'local' ? 'local' : 'remote',
+          soundEnabled: saved.soundEnabled !== false,
+          ngaUploadThreadUrl: (() => {
+            const savedUrl = typeof saved.ngaUploadThreadUrl === 'string'
+              ? saved.ngaUploadThreadUrl.trim()
+              : ''
+            // 旧默认值（带 _ff）自动迁移到新默认链接
+            if (!savedUrl || savedUrl === LEGACY_NGA_UPLOAD_THREAD_URL) {
+              return current.ngaUploadThreadUrl
+            }
+            return savedUrl
+          })(),
+          ngaUploadConvertWebp: saved.ngaUploadConvertWebp !== false,
+          ngaUploadWatermark: saved.ngaUploadWatermark === true,
+          ngaUploadIntervalSec: clampNgaUploadIntervalSec(
+            saved.ngaUploadIntervalSec ?? current.ngaUploadIntervalSec,
+          ),
+        }
+      },
       migrate: (persisted: any, version: number) => {
         let next = persisted
         // v3 → v4：新增 diceSoundName + availableDiceSounds

@@ -13,6 +13,7 @@ import { create } from 'zustand';
 import * as db from '../db/index';
 import { useToastStore } from './toastStore';
 import { htmlToNGABBCode } from '../utils/ngaHtmlToBBCode';
+import { STORAGE_KEYS, readJSON, writeJSON } from '../utils/storageKeys';
 
 export type SaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'failed';
 
@@ -240,15 +241,18 @@ export function hasPendingSave(): boolean {
 }
 
 // 需求5: 从 localStorage 读取节滚动位置
-const SCROLL_POSITIONS_KEY = 'anke:section-scroll-positions';
+const SCROLL_POSITIONS_KEY = STORAGE_KEYS.sectionScrollPositions;
 function loadScrollPositions(): Record<string, number> {
-  try {
-    const raw = localStorage.getItem(SCROLL_POSITIONS_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch { return {}; }
+  const parsed = readJSON<Record<string, number>>(SCROLL_POSITIONS_KEY, {});
+  // 防御脏数据：只保留数值型位置
+  const result: Record<string, number> = {};
+  Object.entries(parsed || {}).forEach(([id, value]) => {
+    if (typeof value === 'number' && Number.isFinite(value)) result[id] = value;
+  });
+  return result;
 }
 function saveScrollPositions(positions: Record<string, number>): void {
-  try { localStorage.setItem(SCROLL_POSITIONS_KEY, JSON.stringify(positions)); } catch {}
+  writeJSON(SCROLL_POSITIONS_KEY, positions);
 }
 
 export const useEditorStore = create<EditorState>((set, get) => ({

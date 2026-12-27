@@ -22,6 +22,8 @@ import {
   compressValuesToDisplay,
   parseDiceExpression,
   createOptionId,
+  validateOptionPoint,
+  validateOptionPointValues,
 } from '../../utils/diceEngine';
 import { parseNgaAnjia, toDiceOptions, type DiceNGAOption } from '../../utils/parseNgaAnjia';
 import { ptToSizePercent } from '../../utils/ngaHtmlToBBCode';
@@ -67,7 +69,8 @@ export function DiceConfigDialog({ onSaveEdit, onSaveNew }: DiceConfigDialogProp
   const isOption = draft.kind === 'option';
 
   const coverage = validateDraftCoverage();
-  const faces = (draft.faces ?? 2) | 0;
+  const faces = Math.max(1, (draft.faces ?? 2) | 0);
+  const pointError = isOption ? validateOptionPointValues(draft.options ?? [], faces) : null;
 
   // NGA 文本解析
   const handleParseNga = () => {
@@ -103,6 +106,11 @@ export function DiceConfigDialog({ onSaveEdit, onSaveNew }: DiceConfigDialogProp
   };
 
   const handleSave = () => {
+    // 选项骰子：先校验每个选项的骰点（不能为空、不能小于 0、不能大于面数）
+    if (isOption && pointError) {
+      setCoverageWarning(pointError);
+      return;
+    }
     // 选项骰子必须完整覆盖
     if (isOption && coverage && !coverage.ok) {
       const parts: string[] = [];
@@ -136,6 +144,12 @@ export function DiceConfigDialog({ onSaveEdit, onSaveNew }: DiceConfigDialogProp
     }
 
     const finalConfig: DiceConfig = JSON.parse(JSON.stringify(draft));
+    // 数值骰子只有「骰子点数文本」样式，其余选项样式不保留
+    const effectiveStyle = isOption
+      ? styleDraft
+      : styleDraft.resultText
+        ? { resultText: styleDraft.resultText }
+        : {};
     const payload: DiceBlockPayloadV2 = {
       version: 2,
       config: finalConfig,
@@ -143,7 +157,7 @@ export function DiceConfigDialog({ onSaveEdit, onSaveNew }: DiceConfigDialogProp
       lastResult: originalPayload?.lastResult ?? null,
       history: originalPayload?.history ?? [],
       // 需求4:写入样式配置(空对象时不写入,减小 payload 体积)
-      style: Object.keys(styleDraft).length > 0 ? styleDraft : undefined,
+      style: Object.keys(effectiveStyle).length > 0 ? effectiveStyle : undefined,
     };
 
     if (targetBlockId) {
@@ -300,14 +314,14 @@ export function DiceConfigDialog({ onSaveEdit, onSaveNew }: DiceConfigDialogProp
             />
           )}
 
-          {isOption && coverageWarning && (
+          {isOption && (pointError || coverageWarning) && (
             <div
               className="text-xs rounded-md px-3 py-2 bg-[var(--danger-soft)] text-[var(--danger)] border border-[var(--danger-soft)]"
             >
-              {coverageWarning}
+              {pointError || coverageWarning}
             </div>
           )}
-          {isOption && coverage && coverage.ok && (
+          {isOption && !pointError && coverage && coverage.ok && (
             <div className="flex items-center gap-1 text-xs rounded-md px-3 py-2 bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-soft)]"
             >
               <Icon name="check" size={12} /> 覆盖校验通过：1~{faces} 全部命中且无重复
@@ -333,20 +347,24 @@ export function DiceConfigDialog({ onSaveEdit, onSaveNew }: DiceConfigDialogProp
               onChange={(patch) => setStyleDraft('resultText', patch)}
               onReset={() => resetStyleDraft('resultText')}
             />
-            <DiceStyleEditor
-              title="被选中选项文本"
-              description="命中选项的显示样式"
-              style={styleDraft.selectedOption}
-              onChange={(patch) => setStyleDraft('selectedOption', patch)}
-              onReset={() => resetStyleDraft('selectedOption')}
-            />
-            <DiceStyleEditor
-              title="未被选中选项文本"
-              description="未命中选项的显示样式"
-              style={styleDraft.unselectedOption}
-              onChange={(patch) => setStyleDraft('unselectedOption', patch)}
-              onReset={() => resetStyleDraft('unselectedOption')}
-            />
+            {isOption && (
+              <>
+                <DiceStyleEditor
+                  title="被选中选项文本"
+                  description="命中选项的显示样式（含选项骰点）"
+                  style={styleDraft.selectedOption}
+                  onChange={(patch) => setStyleDraft('selectedOption', patch)}
+                  onReset={() => resetStyleDraft('selectedOption')}
+                />
+                <DiceStyleEditor
+                  title="未被选中选项文本"
+                  description="未命中选项的显示样式（含选项骰点）"
+                  style={styleDraft.unselectedOption}
+                  onChange={(patch) => setStyleDraft('unselectedOption', patch)}
+                  onReset={() => resetStyleDraft('unselectedOption')}
+                />
+              </>
+            )}
             <button
               className="text-xs px-3 py-1.5 rounded-md bg-[var(--bg-hover)] text-[var(--text-secondary)] border border-[var(--border-color)] hover:text-[var(--text-primary)]"
               onClick={() => resetStyleDraft()}
@@ -668,6 +686,45 @@ function OptionEditor({
     patch: Partial<Omit<import('../../types').DiceOptionValue, 'id'>>,
   ) => void;
 }) {
+  const contentRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const pendingFocusLastRef = useRef(false);
+  const prevCountRef = useRef(options.length);
+
+  // 新增选项后把焦点移到新选项的内容栏，并选中默认文字方便直接改写
+  useEffect(() => {
+    if (pendingFocusLastRef.current && options.length > prevCountRef.current) {
+      const last = options[options.length - 1];
+      const input = last ? contentRefs.current[last.id] : null;
+      if (input) {
+        input.focus();
+        input.select();
+      }
+      pendingFocusLastRef.current = false;
+    }
+    prevCountRef.current = options.length;
+  }, [options]);
+
+  const handleAdd = () => {
+    pendingFocusLastRef.current = true;
+    onAdd();
+  };
+
+  const handleContentKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    index: number,
+  ) => {
+    if (e.key !== 'Enter' || e.shiftKey) return;
+    // 中文输入法组合输入时的回车用于确认候选词，不触发跳转
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    const next = options[index + 1];
+    if (next) {
+      contentRefs.current[next.id]?.focus();
+    } else {
+      handleAdd();
+    }
+  };
+
   return (
     <div className="space-y-3">
       <Field label={`骰子面数（1 ~ ${faces}）`}>
@@ -681,36 +738,50 @@ function OptionEditor({
       </Field>
 
       <div className="space-y-2">
-        {options.map((opt) => (
-          <div
-            key={opt.id}
-            className="flex items-start gap-2 p-2 rounded-lg border bg-[var(--bg-toolbar)] border-[var(--border-color)]"
-          >
-            <input
-              value={opt.displayValue}
-              onChange={(e) => onUpdateOption(opt.id, { displayValue: e.target.value })}
-              placeholder="值：1-3 / 2,4,6 / 5"
-              className="w-36 shrink-0 px-2 py-1.5 text-xs rounded-md border outline-none font-mono bg-[var(--bg-card)] text-[var(--text-primary)] border-[var(--border-color)]"
-            />
-            <input
-              value={opt.content}
-              onChange={(e) => onUpdateOption(opt.id, { content: e.target.value })}
-              placeholder="选项内容，例如「去学校」"
-              className="flex-1 px-2 py-1.5 text-xs rounded-md border outline-none bg-[var(--bg-card)] text-[var(--text-primary)] border-[var(--border-color)]"
-            />
-            <button aria-label="删除此选项"
-              onClick={() => onRemove(opt.id)}
-              className="shrink-0 w-7 h-7 rounded-md transition-colors text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-              title="删除此选项"
+        {options.map((opt, idx) => {
+          const pointErr = validateOptionPoint(opt.displayValue, faces);
+          return (
+            <div
+              key={opt.id}
+              className="flex items-start gap-2 p-2 rounded-lg border bg-[var(--bg-toolbar)] border-[var(--border-color)]"
             >
-              <Icon name="x" size={12} />
-            </button>
-          </div>
-        ))}
+              <input
+                value={opt.displayValue}
+                onChange={(e) => onUpdateOption(opt.id, { displayValue: e.target.value })}
+                placeholder="骰点"
+                aria-label={`第 ${idx + 1} 个选项的骰点`}
+                aria-invalid={!!pointErr}
+                title={pointErr || '骰点：1-3 / 2,4,6 / 5'}
+                className="w-24 sm:w-32 shrink-0 px-2 py-1.5 text-xs rounded-md border outline-none font-mono bg-[var(--bg-card)] text-[var(--text-primary)]"
+                style={{
+                  borderColor: pointErr ? 'var(--danger)' : 'var(--border-color)',
+                }}
+              />
+              <input
+                ref={(node) => {
+                  contentRefs.current[opt.id] = node;
+                }}
+                value={opt.content}
+                onChange={(e) => onUpdateOption(opt.id, { content: e.target.value })}
+                onKeyDown={(e) => handleContentKeyDown(e, idx)}
+                placeholder="选项内容，例如「去学校」"
+                className="flex-1 min-w-0 px-2 py-1.5 text-xs rounded-md border outline-none bg-[var(--bg-card)] text-[var(--text-primary)] border-[var(--border-color)]"
+              />
+              <button
+                aria-label="删除此选项"
+                onClick={() => onRemove(opt.id)}
+                className="shrink-0 w-7 h-7 rounded-md transition-colors text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                title="删除此选项"
+              >
+                <Icon name="x" size={12} />
+              </button>
+            </div>
+          );
+        })}
       </div>
 
       <button
-        onClick={onAdd}
+        onClick={handleAdd}
         className="w-full px-3 py-2 text-xs rounded-lg border border-dashed transition-colors border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)]"
       >
         + 新增选项

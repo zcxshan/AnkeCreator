@@ -503,6 +503,42 @@ export function compressValuesToDisplay(values: number[]): string {
 }
 
 /**
+ * 校验单个选项的骰点表达式（与 faces 做上下界校验）。
+ * 规则：不能为空；不能小于 0；不能大于面数；每个分片必须是合法数字或范围。
+ */
+export function validateOptionPoint(displayValue: string, faces: number): string | null {
+  const raw = String(displayValue ?? '').trim();
+  if (!raw) return '骰点不能为空';
+  const faceLimit = Math.max(1, Math.floor(faces));
+  const tokens = raw.replace(/[，\s]+/g, ',').split(',').filter(Boolean);
+  if (tokens.length === 0) return '骰点不能为空';
+  for (const tok of tokens) {
+    const m = tok.match(/^(-?\d+)(?:\s*[-–—]\s*(-?\d+))?$/);
+    if (!m) return `骰点「${raw}」格式无效，请填写数字或范围（如 1-3 / 2,4,6）`;
+    const a = parseInt(m[1], 10);
+    const b = m[2] !== undefined ? parseInt(m[2], 10) : a;
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return `骰点「${raw}」格式无效`;
+    if (a < 0 || b < 0) return `骰点「${raw}」不能小于 0`;
+    if (a > faceLimit || b > faceLimit) {
+      return `骰点「${raw}」不能大于面数 ${faceLimit}`;
+    }
+  }
+  return null;
+}
+
+/** 校验所有选项的骰点是否满足“不为空、0 ≤ 骰点 ≤ 面数”的约束 */
+export function validateOptionPointValues(
+  options: DiceOptionValue[],
+  faces: number,
+): string | null {
+  for (let i = 0; i < options.length; i += 1) {
+    const err = validateOptionPoint(String(options[i]?.displayValue ?? ''), faces);
+    if (err) return `第 ${i + 1} 个选项：${err}`;
+  }
+  return null;
+}
+
+/**
  * 检查选项骰子：所有选项的值合起来是否完整覆盖 1..faces。
  * 返回 null 表示通过，否则返回描述性错误。
  */

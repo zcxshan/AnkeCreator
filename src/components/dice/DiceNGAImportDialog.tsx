@@ -203,7 +203,7 @@ export function DiceNGAImportDialog({
 
   return (
     <div
-      className="fixed inset-0 bg-[var(--scrim)] flex items-center justify-center z-[1000] p-4"
+      className="fixed inset-0 bg-[var(--scrim)] flex items-center justify-center z-[9000] p-4"
       onClick={onClose}
     >
       <div

@@ -49,12 +49,15 @@ export function BottomStatusBar({
   const selectionStats = useEditorStore((s) => s.selectionStats);
   const cursorStyles = useEditorStore((s) => s.cursorStyles) ?? {};
   const tabStyle = (active: boolean): CSSProperties => ({
-    padding: '5px 14px',
-    fontSize: 12,
+    padding: '3px 10px',
+    fontSize: 11.5,
+    lineHeight: 1.25,
     fontWeight: active ? 700 : 500,
-    border: `2px solid ${active ? 'var(--an-ink)' : 'transparent'}`,
+    border: `1.5px solid ${active ? 'var(--an-ink)' : 'transparent'}`,
     borderRadius: '999px',
     cursor: 'pointer',
+    whiteSpace: 'nowrap',
+    flexShrink: 0,
     transition: 'all 0.15s',
     background: active ? 'var(--an-pink)' : 'transparent',
     color: active ? '#2a1a33' : 'var(--an-ink-soft)',
@@ -95,13 +98,13 @@ export function BottomStatusBar({
 
   return (
     <footer
-      className="editor-bottom-status-bar shrink-0 flex items-center justify-between px-4 py-2 text-xs"
+      className="editor-bottom-status-bar shrink-0 flex items-center justify-between gap-3 px-3 py-1.5 text-xs min-w-0"
       style={{ background: 'var(--an-paper-2)', borderTop: '2px solid var(--an-ink)', color: 'var(--an-ink-soft)' }}
     >
       {/* 左侧：视图切换 */}
       <div
-        className="flex items-center gap-1 p-0.5 rounded-full"
-        style={{ background: 'var(--an-paper)', border: '2px solid var(--an-ink-faint)' }}
+        className="flex items-center gap-0.5 p-0.5 rounded-full shrink-0"
+        style={{ background: 'var(--an-paper)', border: '1.5px solid var(--an-ink-faint)' }}
       >
         <button
           onClick={() => onSwitchMode('visual')}
@@ -144,7 +147,7 @@ export function BottomStatusBar({
       </div>
 
       {/* 右侧：当前视图模式提示 + 快捷提示 */}
-      <div className="flex items-center gap-4 min-w-0" style={{ color: 'var(--an-ink-soft)' }}>
+      <div className="flex items-center gap-3 min-w-0 flex-1 justify-end" style={{ color: 'var(--an-ink-soft)' }}>
         {selectionStats && (
           <span style={{ color: 'var(--an-pink)' }}>
             选中：{selectionStats.words} 字{selectionStats.dice > 0 ? ` · ${selectionStats.dice} 原子块` : ''}
@@ -159,10 +162,12 @@ export function BottomStatusBar({
               border: '2px solid var(--an-ink)',
               padding: '2px 8px',
               borderRadius: '999px',
-              maxWidth: 360,
+              maxWidth: 280,
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
+              flexShrink: 1,
+              minWidth: 0,
             }}
             title={hasSelection ? '选区起点处的样式' : '光标处样式'}
           >
@@ -175,7 +180,7 @@ export function BottomStatusBar({
             {colorLabel && <span> {colorLabel}</span>}
           </span>
         )}
-        <span className="hidden md:inline">
+        <span className="hidden xl:inline truncate">
           {editorMode === 'visual' ? (
             <span className="inline-flex items-center gap-1">
               <Icon name="lightbulb" size={14} />

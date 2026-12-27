@@ -76,6 +76,9 @@ const imageAPI = {
   // v19：IPC 兜底 — local:// 协议失败时读取图片为 data URL
   readAsDataUrl: (url: string): Promise<{ ok: boolean; dataUrl?: string; error?: string }> =>
     ipcRenderer.invoke('image:readAsDataUrl', { url }),
+  // 导出图片：主进程代理下载 http(s) 图片为 data URL（绕开渲染层 CORS 与 NGA 防盗链）
+  fetchImageAsDataUrl: (url: string): Promise<{ ok: boolean; dataUrl?: string; error?: string }> =>
+    ipcRenderer.invoke('image:fetchAsDataUrl', { url }),
 }
 
 // NGA 安价收集
@@ -171,7 +174,7 @@ const dbAPI = {
   // Character Variants
   listCharacterVariants: (characterId: string): Promise<any[]> => ipcRenderer.invoke('db:list-character-variants', characterId),
   createCharacterVariant: (data: any): Promise<any> => ipcRenderer.invoke('db:create-character-variant', data),
-  createCharacterVariantsBatch: (characterId: string, items: { name?: string; url: string }[]): Promise<any[]> =>
+  createCharacterVariantsBatch: (characterId: string, items: { name?: string; url: string; category?: string }[]): Promise<any[]> =>
     ipcRenderer.invoke('db:create-character-variants-batch', characterId, items),
   updateCharacterVariant: (id: string, patch: any): Promise<boolean> => ipcRenderer.invoke('db:update-character-variant', id, patch),
   deleteCharacterVariant: (id: string): Promise<boolean> => ipcRenderer.invoke('db:delete-character-variant', id),
@@ -289,7 +292,7 @@ const dbAPI = {
   // 改动 v3：资源库图片重命名 / 跨文件夹移动
   updateImageLibraryItem: (
     id: string,
-    patch: { filename?: string; url?: string; folderId?: string | null },
+    patch: { filename?: string; url?: string; folderId?: string | null; source?: 'local' | 'url' },
   ): Promise<any> => ipcRenderer.invoke('db:update-image-library-item', id, patch),
   // 改动 v3：资源库图片拖动换顺序
   reorderImageLibraryItems: (ids: string[], folderId: string | null): Promise<{ ok: boolean }> =>
@@ -416,8 +419,25 @@ const ngaSessionAPI = {
     fid?: string
     content: string
     cookie?: string
+    attachments?: Array<{ attachment: string; checkCode: string }>
   }): Promise<{ ok: boolean; pid?: string; error?: string }> =>
     ipcRenderer.invoke('nga:reply', payload),
+  uploadImage: (payload: {
+    cookie: string
+    fid?: string
+    tid?: string
+    fileName: string
+    mimeType: string
+    buffer: string
+    watermark?: boolean
+  }): Promise<{
+    ok: boolean
+    url?: string
+    attachment?: string
+    checkCode?: string
+    imagePath?: string
+    error?: string
+  }> => ipcRenderer.invoke('nga:uploadImage', payload),
   getStoryLink: (
     storyId: string,
   ): Promise<{ ok: boolean; link?: unknown; error?: string }> =>
@@ -448,6 +468,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   reconcileLibrary: imageAPI.reconcileLibrary, // v13: UI refresh() 调一次 reconcile
   syncDiskToDb: imageAPI.syncDiskToDb, // v50: UI refresh() 调一次同步磁盘 → DB（识别子目录与新放入的图片）
   readAsDataUrl: imageAPI.readAsDataUrl, // v19: IPC 兜底读取图片
+  fetchImageAsDataUrl: imageAPI.fetchImageAsDataUrl, // 导出图片时主进程代理下载远端图片
   openImageFolder: imageAPI.openImageFolder,
   platform: process.platform,
   collectNga: ngaAPI.collect,
@@ -507,6 +528,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   // 在系统浏览器打开外链
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('shell:openExternal', url),
+  writeClipboard: (text: string): Promise<boolean> => ipcRenderer.invoke('clipboard:write', text),
   // 骰子音效：扫描可用 mp3
   listDiceSounds: (): Promise<string[]> => ipcRenderer.invoke('system:list-sounds'),
   // 导出为 EPUB 电子书（仅桌面端，含图片离线化 + 进度推送 + 暂停/取消）
@@ -536,6 +558,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ngaLogin: ngaSessionAPI.login,
   ngaLogout: ngaSessionAPI.logout,
   ngaReply: ngaSessionAPI.reply,
+  ngaUploadImage: ngaSessionAPI.uploadImage,
   ngaGetStoryLink: ngaSessionAPI.getStoryLink,
   ngaSaveStoryLink: ngaSessionAPI.saveStoryLink,
 })
@@ -616,6 +639,8 @@ export type ElectronAPI = {
   }>
   /** v19: IPC 兜底 — local:// 协议失败时读取图片为 data URL */
   readAsDataUrl: (url: string) => Promise<{ ok: boolean; dataUrl?: string; error?: string }>
+  /** 导出图片：主进程代理下载 http(s) 图片为 data URL */
+  fetchImageAsDataUrl?: (url: string) => Promise<{ ok: boolean; dataUrl?: string; error?: string }>
   openImageFolder: () => Promise<{ ok: boolean; error?: string }>
   platform: NodeJS.Platform
   collectNga: (payload: {

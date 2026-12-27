@@ -31,7 +31,7 @@ export function registerCharacterIpc(): void {
   )
   ipcMain.handle(
     'db:create-character-variants-batch',
-    (_e, characterId: string, items: { name?: string; url: string }[]) =>
+    (_e, characterId: string, items: { name?: string; url: string; category?: string }[]) =>
       db.createCharacterVariantsBatch(characterId, items),
   )
   ipcMain.handle('db:update-character-variant', (_e, id: string, patch: any) => {

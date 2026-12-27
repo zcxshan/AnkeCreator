@@ -61,6 +61,11 @@ const DEFAULT_CONTENT_STYLE: React.CSSProperties = {
   border: 'var(--an-line)',
   boxShadow: 'var(--an-shadow-pop-lg), var(--an-shadow-soft)',
   animation: 'modalSlideIn 0.18s var(--an-ease-bounce)',
+  // 任意窗口尺寸下都不超出视口，避免安卓小屏弹窗变形/溢出
+  maxWidth: 'calc(100vw - 12px)',
+  maxHeight: 'calc(100dvh - 12px)',
+  overflowY: 'auto',
+  boxSizing: 'border-box',
 };
 
 export interface ModalProps {
@@ -191,7 +196,7 @@ export function Modal({
     >
       <div
         ref={contentRef}
-        className={contentClassName}
+        className={contentClassName ? `an-modal ${contentClassName}` : 'an-modal'}
         role={role}
         aria-modal="true"
         aria-labelledby={labelledBy}

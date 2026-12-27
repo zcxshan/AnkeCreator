@@ -42,6 +42,38 @@ describe('nga reply helpers', () => {
     expect(parsed.get('content')).toBeNull()
     expect(parsed.get('formhash')).toBeNull()
     expect(parsed.get('replysubmit')).toBeNull()
+    expect(parsed.get('attachments')).toBeNull()
+    expect(parsed.get('attachments_check')).toBeNull()
+  })
+
+  it('附件随回复一起提交：制表符分隔且以制表符结尾', () => {
+    const body = buildReplyBody({
+      tid: '48119302',
+      content: '[img]./mon_202612/16/a.jpg[/img]\n[img]./mon_202612/16/b.jpg[/img]',
+      attachments: [
+        { attachment: 'aid~950xoKTtoS8w-9l', checkCode: '0123456789abcdef0123456789abcdef' },
+        { attachment: 'aid~abc123', checkCode: 'fedcba9876543210fedcba9876543210' },
+      ],
+    })
+    const parsed = new URLSearchParams(body)
+    expect(parsed.get('attachments')).toBe('aid~950xoKTtoS8w-9l\taid~abc123\t')
+    expect(parsed.get('attachments_check')).toBe(
+      '0123456789abcdef0123456789abcdef\tfedcba9876543210fedcba9876543210\t',
+    )
+  })
+
+  it('过滤缺少 attachment/checkCode 的附件', () => {
+    const body = buildReplyBody({
+      tid: '1',
+      content: 'x',
+      attachments: [
+        { attachment: '', checkCode: '' },
+        { attachment: 'aid~ok', checkCode: '0123456789abcdef0123456789abcdef' },
+      ],
+    })
+    const parsed = new URLSearchParams(body)
+    expect(parsed.get('attachments')).toBe('aid~ok\t')
+    expect(parsed.get('attachments_check')).toBe('0123456789abcdef0123456789abcdef\t')
   })
 
   it('新版 script_muti_get_var_store 成功响应（__MESSAGE 为对象）', () => {

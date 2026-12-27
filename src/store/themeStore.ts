@@ -1,13 +1,14 @@
 import { create } from 'zustand';
+import { STORAGE_KEYS, readRaw, writeRaw } from '../utils/storageKeys';
 
 export type ThemeMode = 'light' | 'dark';
 
-const STORAGE_KEY = 'anke:theme-mode';
+const STORAGE_KEY = STORAGE_KEYS.themeMode;
 
 function readFromStorage(): ThemeMode {
   try {
     if (typeof localStorage === 'undefined') return 'light';
-    const v = localStorage.getItem(STORAGE_KEY);
+    const v = readRaw(STORAGE_KEY);
     if (v === 'light' || v === 'dark') return v;
     // 初次打开：根据系统偏好推断
     if (typeof window !== 'undefined' && window.matchMedia) {
@@ -20,11 +21,7 @@ function readFromStorage(): ThemeMode {
 }
 
 function writeToStorage(mode: ThemeMode): void {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, mode);
-  } catch {
-    // ignore
-  }
+  writeRaw(STORAGE_KEY, mode);
 }
 
 interface ThemeState {

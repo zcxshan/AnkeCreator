@@ -21,6 +21,7 @@ import {
   type AnjiaHistoryEntry,
 } from '../../utils/anjiaHistory';
 import { isCapacitor } from '../../utils/platform';
+import { collectNgaAny } from '../../utils/mobileCrawler';
 import { Icon } from '../common/Icon';
 import { CollectDecisionDialog } from '../common/CollectDecisionDialog';
 import { useNgaCollectCommon } from '../../hooks/useNgaCollectCommon';
@@ -102,8 +103,8 @@ export function AnjiaCollectPage({ onBack }: AnjiaCollectPageProps) {
     handleDecide,
   } = useNgaCollectCommon({ mode: 'anjia', active: status === 'collecting' });
 
-  // 移动端（Capacitor）且无 Electron API 时，展示不支持提示卡片
-  const isMobileUnsupported = isCapacitor && !window.electronAPI?.collectNga;
+  // 安卓端已支持本机抓取（CapacitorHttp 绕过 CORS），仅纯浏览器环境不支持
+  const isMobileUnsupported = !isCapacitor && !window.electronAPI?.collectNga;
 
   // 启动时加载历史
   useEffect(() => {
@@ -166,11 +167,10 @@ export function AnjiaCollectPage({ onBack }: AnjiaCollectPageProps) {
     setProgress({ current: 0, total: totalPages });
 
     try {
-      if (!window.electronAPI?.collectNga) {
-        if (isCapacitor) return; // 移动端用户看到提示卡片，不抛错
-        throw new Error('安价收集仅支持 Electron 应用，请在桌面端运行');
+      if (!isCapacitor && !window.electronAPI?.collectNga) {
+        throw new Error('浏览器版本受跨域限制无法抓取，请使用桌面版或安卓 App');
       }
-      const res = await window.electronAPI.collectNga({
+      const res = await collectNgaAny({
         url: url.trim(),
         startFloor: start,
         endFloor: end,
@@ -218,7 +218,7 @@ export function AnjiaCollectPage({ onBack }: AnjiaCollectPageProps) {
   // 重试失败页：只抓取 failedPages 中的页码，合并到现有 items
   const handleRetryFailedPages = async () => {
     if (failedPages.length === 0) return;
-    if (!window.electronAPI?.collectNga) return;
+    if (!isCapacitor && !window.electronAPI?.collectNga) return;
 
     const start = parseInt(startFloor, 10);
     const end = parseInt(endFloor, 10);
@@ -230,7 +230,7 @@ export function AnjiaCollectPage({ onBack }: AnjiaCollectPageProps) {
     setProgress({ current: 0, total: failedPages.length });
 
     try {
-      const res = await window.electronAPI.collectNga({
+      const res = await collectNgaAny({
         url: url.trim(),
         startFloor: start,
         endFloor: end,
@@ -472,10 +472,10 @@ export function AnjiaCollectPage({ onBack }: AnjiaCollectPageProps) {
             <section className={`${CARD_CLASS} p-8 text-center`}>
               <div className="text-4xl mb-4">💻</div>
               <h2 className="text-lg font-semibold mb-2 text-[var(--text-primary)]">
-                移动端暂不支持收集
+                当前环境不支持收集
               </h2>
               <p className="text-sm mb-4 text-[var(--text-secondary)]">
-                收集安价功能需要在桌面端（Electron）使用。请在电脑上安装安科作者助手后使用此功能。
+                收集安价需要在桌面版或安卓 App 内使用；浏览器版本受跨域限制无法直接抓取帖子。
               </p>
               <button
                 onClick={() => showToast('请访问官网下载桌面版', 'info')}

@@ -23,6 +23,10 @@ const config: CapacitorConfig = {
     allowMixedContent: true,
   },
   plugins: {
+    // 原生 HTTP：收集安价/安科/骨碌碌时绕过 WebView 的 CORS 限制
+    CapacitorHttp: {
+      enabled: true,
+    },
     SplashScreen: {
       launchShowDuration: 2000,
       backgroundColor: '#1e293b',

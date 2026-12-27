@@ -136,7 +136,7 @@ export function EpubExportProgressDialog({ open, onClose, onRetry }: EpubExportP
   overallPercent = Math.min(100, Math.round(overallPercent))
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[var(--scrim-strong)] backdrop-blur-[4px]">
+    <div className="fixed inset-0 z-[9000] flex items-center justify-center bg-[var(--scrim-strong)] backdrop-blur-[4px]">
       <div className="epub-dialog-in rounded-2xl w-[480px] max-w-[92vw] shadow-2xl overflow-hidden bg-[var(--bg-card)] border border-[var(--border-color)]">
         {/* 顶部彩色条 */}
         <div

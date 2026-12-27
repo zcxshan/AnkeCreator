@@ -474,6 +474,7 @@ body {
 .anke-editor-content {
   color: var(--text-primary);
   background-color: var(--bg-editor);
+  padding: 4px 6px;
   /* v43: background 只覆盖内容区域(content box),padding 区域显示外层 .anke-editor-scroll 的 --bg-editor-margin 颜色
    * 这样可编辑内容区域与 padding 留白区域视觉上有明确区分 */
   background-clip: content-box;
@@ -497,17 +498,43 @@ body {
   cursor: default;
 }
 
-/* v44: 空内容占位符（"开始写作…"）——仅在内容真正为空时显示
- * 用 data-empty 属性驱动（:empty 不适用，因为空内容时 DOM 有 <br> 占位）
- * 流动式 ::before：自动与正文起点对齐，不引入定位上下文；
- * pointer-events/user-select 屏蔽，不干扰点击与选区
- */
-.anke-editor-content[contenteditable='true'][data-empty='true']::before {
-  content: '开始写作…';
-  color: var(--prose-placeholder);
-  font-size: 15px;
-  pointer-events: none;
+/* 空内容占位符（"开始写作…"）改由 Tiptap Placeholder 渲染在首个段落内
+ * （p.is-editor-empty::before，见下方规则）：
+ * 旧方案把 ::before 挂在编辑器根节点上，会独占一行把正文挤到下一行，
+ * 导致初始光标不在最前面、点占位文字无法直接开始输入。 */
+
+/* 段落回车标记：每个段落末尾显示淡色 ↩；
+ * 纯 CSS 生成内容：不进入 DOM / innerHTML，不会污染正文与导出结果。
+ * 仅可编辑态显示，只读态 / 空文档占位态隐藏。 */
+.anke-editor-content .ProseMirror p::after {
+  content: '↩';
+  margin-left: 4px;
+  font-size: 0.74em;
+  line-height: 1;
+  font-weight: 400;
+  /* 参考 Word 的格式标记：较深的蓝色，清晰但不抢正文 */
+  color: #355c9a;
+  opacity: 0.86;
+  white-space: nowrap;
   user-select: none;
+  pointer-events: none;
+}
+[data-theme='dark'] .anke-editor-content .ProseMirror p::after {
+  color: #8fb3dd;
+  opacity: 0.9;
+}
+/* 空文档占位时不显示 ↩，避免与占位文字重叠 */
+.anke-editor-content .ProseMirror p.is-editor-empty::after {
+  content: none;
+}
+/* 只读 / 非编辑态不显示回车标记 */
+.anke-editor-content .ProseMirror[contenteditable='false'] p::after {
+  content: none;
+}
+/* ProseMirror 为"空段落 / 以 <br> 结尾的段落"补的 trailingBreak 仅用于撑出行高；
+ * 隐藏后由 ::after 的 ↩ 撑出行盒，避免空段落里的 ↩ 被换到第二行 */
+.anke-editor-content .ProseMirror p > br.ProseMirror-trailingBreak {
+  display: none;
 }
 
 .anke-editor-content[contenteditable='false'] p,
@@ -1008,7 +1035,17 @@ textarea {
 [data-type="dice-card"].anke-dice-shaking {
   animation: ankeDiceShake 350ms ease-in-out;
   transform-origin: center;
-  display: inline-block;
+  display: block;
+}
+/* 骰子卡占满整行，左右不出现可输入区域 */
+.anke-editor-content div[data-type="dice-card"] {
+  width: 100% !important;
+}
+.anke-editor-content div[data-type="dice-card"] button[data-role="roll"]:disabled {
+  pointer-events: none;
+}
+.anke-editor-content div[data-type="dice-card"] button[data-role="roll"] {
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 [data-type="dice-card"] button[data-role="roll"].anke-dice-btn-press {
@@ -1062,11 +1099,11 @@ textarea {
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* 工具栏等密集按钮区域给 32px，避免过于拥挤 */
-  button,
-  [role="button"] {
-    min-height: 32px;
-  }
+  /*
+   * 不再对所有 button 强制 min-height:32px：
+   * 会把大纲树、弹窗图标按钮等紧凑组件撑高，导致安卓端布局臃肿变形。
+   * 需要大触控目标的按钮请使用 .mobile-touch-target / .toolbar-btn。
+   */
 }
 
 /* 全局触摸优化（仅在 Capacitor 原生 App 生效，不影响桌面端 WebView） */
@@ -1121,7 +1158,7 @@ html.capacitor-platform-ios {
   .anke-editor-content[contenteditable="true"] {
     font-size: 16px;
     line-height: 1.8;
-    padding: 16px !important;
+    padding: 3px 5px !important;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
   }
@@ -1129,14 +1166,16 @@ html.capacitor-platform-ios {
     margin: 0.8em 0;
   }
 
-  /* 输入框 16px 字号（避免 iOS Safari 自动放大） */
-  input[type="text"],
-  input[type="search"],
-  input[type="email"],
-  input[type="url"],
-  textarea,
-  select {
-    font-size: 16px;
+  /* 输入框 16px 字号（仅 iOS Safari 需要避免聚焦自动放大；安卓保持组件原始字号，避免臃肿） */
+  @supports (-webkit-touch-callout: none) {
+    input[type="text"],
+    input[type="search"],
+    input[type="email"],
+    input[type="url"],
+    textarea,
+    select {
+      font-size: 16px;
+    }
   }
 
   /* 触屏 active 反馈：替代桌面端 hover 效果（JS 事件 hover 在触屏上失效） */
@@ -1371,6 +1410,80 @@ html.capacitor-platform-ios body.keyboard-open .mobile-bottom-nav {
 }
 
 /* ================================
+   层级令牌（统一提示 / 弹窗 / 浮层的堆叠顺序，避免互相遮挡）
+   - popover：工具栏下拉面板
+   - tooltip：悬浮文字提示（必须高于 popover，否则被面板盖住）
+   - modal：确认 / 输入 / 进度类弹窗
+   - toast：全局轻提示（最高，永远可见）
+   ================================ */
+:root {
+  --z-popover: 4100;
+  /* 悬浮提示挂到 body 上（position: fixed），层级需高于弹窗，仅低于全局 toast */
+  --z-tooltip: 9600;
+  --z-modal: 9000;
+  --z-toast: 10000;
+}
+
+/* ================================
+   EditorToolbar：图标化按钮 + 悬浮文字提示
+   - 按钮只保留图标，文字说明改为 hover 时淡入的浮层（防止工具栏拥挤）
+   - 浮层通过 portal 挂到 body（position: fixed），不受编辑器容器 overflow 裁剪，
+     也不会被下拉面板 / 弹层遮挡；空间不足时自动翻到按钮下方
+   - 视觉沿用应用贴纸风：卡片底 + 墨线 + 硬投影
+   - 移动端沿用原有 44px 触屏规则；触屏没有 hover，浮层不会出现
+   ================================ */
+.toolbar-btn {
+  position: relative;
+}
+/* 桌面端隐藏按钮内的中文文字，只留图标（配合悬浮提示） */
+.toolbar-btn .tb-label {
+  display: none;
+}
+/* 工具栏行尾操作组：宽屏贴右，窄屏随 flex-wrap 换行 */
+.tb-row-tail {
+  margin-left: auto;
+}
+
+.tb-floating-tip {
+  position: fixed;
+  z-index: var(--z-tooltip, 9600);
+  box-sizing: border-box;
+  max-width: 220px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: var(--an-card, var(--bg-card));
+  color: var(--an-ink, var(--text-primary));
+  border: 2px solid var(--an-ink, var(--text-primary));
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: center;
+  white-space: normal;
+  word-break: break-word;
+  pointer-events: none;
+  box-shadow: 0 3px 0 var(--an-ink, var(--text-primary));
+  animation: tb-tip-in 0.12s ease;
+}
+@keyframes tb-tip-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* 窄窗口（手机 / 小窗）时，行尾操作组不再强行贴右，跟随换行左对齐 */
+@media (max-width: 768px) {
+  .mobile-toolbar-root .tb-row-tail {
+    margin-left: 0;
+  }
+}
+/* 桌面端不再显示工具栏自带的贴边「样式」折叠入口（移动端键盘弹出时仍由下方规则兜底放出） */
+.tb-collapse-desktop {
+  display: none !important;
+}
+
+/* ================================
    安卓版 EditorToolbar 折叠布局
    - 桌面端（>768px）：所有按钮组横排显示，不应用本规则
    - 安卓（≤768px）：按钮组垂直堆叠，按钮 40x40，段落间分隔
@@ -1384,13 +1497,27 @@ html.capacitor-platform-ios body.keyboard-open .mobile-bottom-nav {
     overflow: visible;
     border-bottom: 1px solid var(--border-color);
   }
-  /* 每一行：紧凑换行（不横向滚动，避免按钮被隐藏到屏幕外） */
-  .mobile-toolbar-root > div {
+  /* 每一行：单行横向滚动（避免按钮多行堆叠挤占正文高度；弹出层在移动端为 fixed 不受裁剪） */
+  .mobile-toolbar-root > div:not(.tb-popover) {
     display: flex;
-    flex-wrap: wrap !important;
+    flex-wrap: nowrap !important;
     align-items: center;
     gap: 2px 4px !important;
     padding: 2px 0 !important;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-color) transparent;
+  }
+  .mobile-toolbar-root > div:not(.tb-popover)::-webkit-scrollbar {
+    height: 4px;
+  }
+  .mobile-toolbar-root > div:not(.tb-popover)::-webkit-scrollbar-thumb {
+    background: var(--border-color);
+    border-radius: 999px;
   }
   /* 组间分隔：竖向细线（换行后仍清晰分组） */
   .mobile-toolbar-root > div + div {
@@ -1486,11 +1613,11 @@ html.capacitor-platform-ios body.keyboard-open .mobile-bottom-nav {
   }
 }
 
-/* 阅读器工具栏：触屏设备保证 44px 触控目标（鼠标设备保持紧凑） */
+/* 阅读器工具栏：触屏设备保证足够触控目标，同时避免两条工具栏占用过多纵向空间 */
 @media (pointer: coarse) {
   .reader-toolbar button {
-    min-width: 44px;
-    min-height: 44px;
+    min-width: 38px;
+    min-height: 38px;
   }
 }
 
@@ -1504,6 +1631,57 @@ html.capacitor-platform-ios body.keyboard-open .mobile-bottom-nav {
   }
   .mobile-grid-2 {
     grid-template-columns: repeat(2, 1fr) !important;
+  }
+
+  /* 安卓端小窗口适配：防止长内容/图片/表格把页面撑破，滚动交给各自容器 */
+  .an-page,
+  .an-modal,
+  .anke-editor-content,
+  .reader-content {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .reader-content {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .reader-content img {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+  .reader-content table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .reader-content pre {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .reader-content [data-type='dice-card'] {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box;
+  }
+  /* 卡片/弹窗内文字与控件不因长 URL 等被撑开 */
+  .material-grid > div {
+    min-width: 0;
+  }
+  /* 各页面统一收紧外边距，避免小窗口下内容被挤窄 */
+  .an-shell {
+    padding: 16px 14px 32px !important;
+  }
+  /* 编辑区四周留白进一步收紧（安卓小屏） */
+  .anke-editor-content {
+    padding: 3px 5px !important;
+  }
+  /* 首页快捷入口等自适应网格：窄屏用两列，避免单列过长 */
+  .mobile-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  /* 弹窗内容统一可纵向滚动（内容超高时出现滚动条） */
+  .an-scroll-y {
+    overscroll-behavior: contain;
   }
 }
 
@@ -1984,6 +2162,96 @@ html.capacitor-platform-ios body.keyboard-open .mobile-bottom-nav {
   box-shadow: 0 3px 0 var(--an-ink);
 }
 
+/* 小号胶囊按钮：编辑器工具行 / 面板内的紧凑操作（与 .an-pill 同风格，更轻） */
+.an-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1.5px solid var(--an-ink-faint);
+  background: var(--an-card);
+  color: var(--an-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.an-chip:hover:not(:disabled) {
+  background: var(--an-pink-soft);
+  border-color: var(--an-ink);
+}
+.an-chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.an-chip.is-active {
+  background: var(--an-pink);
+  border-color: var(--an-ink);
+  color: var(--text-on-accent);
+}
+
+/* ================================
+   表单控件（编辑器右侧面板等紧凑场景）
+   - 与贴纸风一致：纸感底 + 细描边 + 圆角，聚焦时粉光描边
+   ================================ */
+.an-input,
+.an-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--an-card);
+  border: 1.5px solid var(--an-ink-faint);
+  border-radius: 10px;
+  color: var(--an-ink);
+  font-size: 12px;
+  padding: 6px 9px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.an-textarea {
+  min-height: 74px;
+  line-height: 1.6;
+  resize: vertical;
+  font-family: inherit;
+}
+.an-input::placeholder,
+.an-textarea::placeholder {
+  color: var(--an-ink-faint);
+}
+.an-input:focus,
+.an-textarea:focus {
+  border-color: var(--an-ink);
+  box-shadow: 0 0 0 3px var(--an-pink-soft);
+}
+/* 字段小标题 */
+.an-field-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--an-ink-soft);
+  margin-bottom: 3px;
+}
+/* 面板内的小卡片分区：替代大片留白，让内容成块 */
+.an-panel-card {
+  background: var(--an-paper);
+  border: 1px solid var(--an-ink-faint);
+  border-radius: 12px;
+  padding: 8px;
+}
+/* 空状态虚线框 */
+.an-empty-box {
+  border: 1px dashed var(--an-ink-faint);
+  border-radius: 10px;
+  padding: 10px 8px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--an-ink-soft);
+  background: var(--an-paper-2);
+}
+
 .an-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -2208,5 +2476,343 @@ html.capacitor-platform-ios body.keyboard-open .mobile-bottom-nav {
 }
 .ed-pane--right {
   background: var(--an-paper-2);
+}
+
+/* 工具栏弹出层：小窗口时限制高度并可纵向滚动，避免底部选项被视口裁掉 */
+.tb-popover {
+  max-height: min(68vh, 460px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* 折叠块标题为空时显示可编辑占位提示 */
+.anke-editor-content .collapse-title:empty::before {
+  content: attr(data-placeholder);
+  color: var(--prose-placeholder, #9aa0b4);
+  font-weight: 400;
+  pointer-events: none;
+}
+
+/* 骰子卡「编辑」按钮：桌面端 hover / 选中时显示；触屏设备常显，便于安卓端编辑 */
+.anke-editor-content div[data-type='dice-card'] button[data-role='edit'] {
+  opacity: 0;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+.anke-editor-content div[data-type='dice-card']:hover button[data-role='edit'],
+.anke-editor-content div[data-type='dice-card'][data-selected='true'] button[data-role='edit'] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .anke-editor-content div[data-type='dice-card'] button[data-role='edit'] {
+    opacity: 1 !important;
+  }
+}
+
+/* ============ 统一加载反馈（LoadingState.tsx） ============ */
+.anke-spinner {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+.anke-spinner__ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 2px solid var(--accent-soft, var(--an-pink-soft, #f7d6e6));
+  border-top-color: var(--accent, var(--an-pink, #ff7eb6));
+  border-right-color: var(--accent, var(--an-pink, #ff7eb6));
+  animation: ankeSpin 0.72s linear infinite;
+}
+.anke-spinner__dot {
+  position: absolute;
+  inset: 32%;
+  border-radius: 999px;
+  background: var(--an-lemon, #ffd166);
+  animation: ankeDotPulse 1.15s ease-in-out infinite;
+}
+@keyframes ankeSpin {
+  to { transform: rotate(360deg); }
+}
+@keyframes ankeDotPulse {
+  0%, 100% { transform: scale(0.5); opacity: 0.35; }
+  50% { transform: scale(1); opacity: 1; }
+}
+
+.anke-page-loading {
+  flex: 1;
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.anke-page-loading--compact {
+  min-height: 110px;
+  padding: 14px;
+}
+.anke-page-loading__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 28px;
+  max-width: min(320px, 86vw);
+  border-radius: var(--an-radius-md, 16px);
+  background: var(--bg-card);
+  border: 2px solid var(--border-color);
+  box-shadow: 0 4px 0 var(--border-color), var(--shadow-md);
+  animation: ankeLoadCardIn 0.2s ease-out;
+}
+@keyframes ankeLoadCardIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.anke-page-loading__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-align: center;
+}
+.anke-page-loading__hint {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  text-align: center;
+}
+.anke-page-loading__bar {
+  position: relative;
+  width: 140px;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--accent-soft, rgba(120, 120, 150, 0.14));
+}
+.anke-page-loading__bar > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 45%;
+  border-radius: 999px;
+  background: var(--accent);
+  animation: ankeLoadBar 1.15s ease-in-out infinite;
+}
+@keyframes ankeLoadBar {
+  0% { left: -45%; }
+  100% { left: 100%; }
+}
+
+.anke-section-loading {
+  background: color-mix(in srgb, var(--bg-editor) 72%, transparent);
+  backdrop-filter: blur(1.5px);
+  animation: ankeFadeIn 0.15s ease-out;
+}
+@keyframes ankeFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.anke-section-loading__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  border: 2px solid var(--border-color);
+  box-shadow: 0 3px 0 var(--border-color), var(--shadow-md);
+}
+
+/* 骨架屏 */
+.anke-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-hover, rgba(120, 120, 150, 0.12));
+}
+.anke-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.35),
+    transparent
+  );
+  animation: ankeShimmer 1.25s ease-in-out infinite;
+}
+[data-theme='dark'] .anke-skeleton::after {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.08),
+    transparent
+  );
+}
+@keyframes ankeShimmer {
+  100% { transform: translateX(100%); }
+}
+.anke-skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--an-radius-sm, 12px);
+  background: var(--bg-card);
+  border: 1.5px solid var(--border-color);
+}
+
+/* 通用滚动条辅助类：给横向溢出工具栏 / 标签栏使用 */
+.an-scroll-x {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+.an-scroll-y {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+.an-scroll-x::-webkit-scrollbar { height: 8px; }
+.an-scroll-y::-webkit-scrollbar { width: 8px; }
+.an-scroll-x::-webkit-scrollbar-thumb,
+.an-scroll-y::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--scrollbar-thumb);
+}
+.an-scroll-x::-webkit-scrollbar-thumb:hover,
+.an-scroll-y::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anke-spinner__ring,
+  .anke-spinner__dot,
+  .anke-page-loading__bar > span,
+  .anke-skeleton::after {
+    animation: none !important;
+  }
+}
+
+/* ============ 响应式：窗口缩放适配（桌面小窗 / 安卓横竖屏） ============ */
+/* 弹窗默认不超过视口（组件可再用内联 maxWidth 覆盖）；内容超高时自身可滚动 */
+.an-modal {
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb, var(--border-color)) transparent;
+}
+.an-modal::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.an-modal::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--scrollbar-thumb, var(--border-color));
+}
+@media (max-width: 640px) {
+  .an-modal {
+    border-radius: var(--an-radius-sm) !important;
+  }
+}
+
+/* 编辑器顶栏：窄窗口时允许横向滚动，按钮不换行挤压标题 */
+@media (max-width: 1100px) {
+  .ed-topbar {
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex-wrap: nowrap;
+    scrollbar-width: thin;
+    scrollbar-color: var(--an-ink-faint) transparent;
+  }
+  .ed-topbar::-webkit-scrollbar {
+    height: 6px;
+  }
+  .ed-topbar::-webkit-scrollbar-thumb {
+    background: var(--an-ink-faint);
+    border-radius: 999px;
+  }
+  .ed-topbar > * {
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .an-toolbar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .an-stat {
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* 页面外壳 / 首页等内联 padding 在窄屏统一收紧 */
+  .an-shell {
+    padding: 18px 14px 28px !important;
+  }
+  .an-toolbar {
+    padding: 8px 10px;
+    gap: 6px;
+    border-radius: var(--an-radius-sm);
+  }
+  .an-toolbar__spacer {
+    margin-left: 0;
+  }
+  .an-empty {
+    padding: 30px 14px;
+  }
+  .an-empty__title {
+    font-size: 15px;
+  }
+  .an-empty__desc {
+    font-size: 12px;
+  }
+  .an-rail {
+    gap: 8px;
+    padding-bottom: 10px;
+  }
+  .anke-page-loading {
+    padding: 14px;
+    min-height: 140px;
+  }
+  .anke-page-loading__card {
+    padding: 16px 18px;
+    gap: 8px;
+  }
+  .anke-page-loading__bar {
+    width: 108px;
+  }
+  .anke-section-loading__pill {
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 400px) {
+  .an-shell {
+    padding: 14px 10px 24px !important;
+  }
+  .an-toolbar {
+    padding: 7px 8px;
+    gap: 5px;
+  }
+  .an-badge,
+  .an-pill {
+    font-size: 11px;
+    padding: 3px 9px;
+  }
 }
 

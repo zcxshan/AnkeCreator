@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { Character } from '../../types';
 import { useMetaStore } from '../../store/metaStore';
@@ -10,11 +10,17 @@ import { NGA_DEFAULT_IMAGE_SIZE } from '../../types';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { Icon } from '../common/Icon';
 import { InputDialog } from '../common/InputDialog';
-import { UploadProgressDialog } from '../common/UploadProgressDialog';
+import { ImageLibraryPicker, type PickedLibraryImage } from '../common/ImageLibraryPicker';
 import { useToastStore } from '../../store/toastStore';
-import { useSettingStore } from '../../store/settingStore';
-import { uploadImagesWithProgress, ensureLocalWarning, type UploadProgressEvent } from '../../utils/uploadImage';
-import { addImageLibraryItem, ensureCharacterFolder } from '../../db/imageLibrary';
+import { VariantGroupHeader } from './VariantCategoryInput';
+import { VariantCategoryDialog } from './VariantCategoryDialog';
+import { useMarqueeSelection, MarqueeOverlay } from '../common/useMarqueeSelection';
+import {
+  collectVariantCategories,
+  findSiblingVariantIndex,
+  groupVariantsByCategory,
+  splitVariantBatchText,
+} from '../../utils/variantGroups';
 
 export function CharacterPanel({
   richTextEditorCommandsRef,
@@ -50,6 +56,18 @@ export function CharacterPanel({
         .slice()
         .sort((a, b) => (a.order_index || 0) - (b.order_index || 0))
     : [];
+
+  const { rect: marqueeRect, containerRef: charGridRef } = useMarqueeSelection<HTMLDivElement>({
+    enabled: filtered.length > 0,
+    allowFromItem: true,
+    onMarquee: (ids, additive) => {
+      setSelectedIds((prev) => {
+        const next = additive ? new Set(prev) : new Set<string>();
+        ids.forEach((id) => next.add(id));
+        return next;
+      });
+    },
+  });
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -168,7 +186,7 @@ export function CharacterPanel({
           </div>
         )}
 
-        <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(180px,1fr))]">
+        <div ref={charGridRef} className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(180px,1fr))] pb-10">
           {filtered.map((ch) => (
             <CharacterCard
               key={ch.id}
@@ -230,6 +248,7 @@ export function CharacterPanel({
           onCancel={() => setPendingBatchDelete(null)}
         />
       )}
+      <MarqueeOverlay rect={marqueeRect} />
     </div>
   );
 }
@@ -275,7 +294,7 @@ export function ImportCharacterTemplateButton() {
     return () => document.removeEventListener('mousedown', handler);
   }, [open]);
 
-  const importOne = async (t: { name: string; avatar?: string; personality?: string; attributes?: Record<string, string | number>; notes?: string; variants?: { id: string; name: string; url: string }[] }) => {
+  const importOne = async (t: { name: string; avatar?: string; personality?: string; attributes?: Record<string, string | number>; notes?: string; variants?: { id: string; name: string; url: string; category?: string }[] }) => {
     if (!activeStoryId) return;
     const state = useMetaStore.getState();
     const baseName = (t.name || '角色').trim();
@@ -297,7 +316,7 @@ export function ImportCharacterTemplateButton() {
     });
     if (t.variants && t.variants.length > 0) {
       for (const v of t.variants) {
-        state.addCharacterVariant(id, { name: v.name, url: v.url });
+        state.addCharacterVariant(id, { name: v.name, url: v.url, category: v.category });
       }
     }
     setOpen(false);
@@ -455,6 +474,9 @@ function CharacterEditorModal({
     setAvatar(character.avatar || '');
     setPersonality(character.personality || '');
     setNotes(character.notes || '');
+    setCollapsedGroups({});
+    setSelectedVariantIds([]);
+    setPendingVariantCategory(null);
   }, [character.id]);
 
   const addVariant = useMetaStore((s) => s.addCharacterVariant);
@@ -464,17 +486,61 @@ function CharacterEditorModal({
 
   const [newVariantName, setNewVariantName] = useState('');
   const [newVariantUrl, setNewVariantUrl] = useState('');
-  const newVariantFileRef = useRef<HTMLInputElement | null>(null);
-  const batchUploadRef = useRef<HTMLInputElement | null>(null);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [selectedVariantIds, setSelectedVariantIds] = useState<string[]>([]);
+  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
+  const [pendingVariantCategory, setPendingVariantCategory] = useState<string | null>(null);
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
+  const [variantPickerOpen, setVariantPickerOpen] = useState(false);
 
-  // 订阅本地上传总开关：关闭时把"上传"按钮置灰
-  const localUploadEnabled = useSettingStore((s) => s.localUploadEnabled);
-  const localUploadDisabledReason = '本地上传未启用，请到设置 → 图片存储模式 → 启用本地上传';
-  const isLocalUploadDisabled = !localUploadEnabled;
+  const toggleVariantSelect = (id: string) => {
+    setSelectedVariantIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
 
-  // 上传进度弹窗状态
-  const [uploadTasks, setUploadTasks] = useState<UploadProgressEvent[]>([]);
-  const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
+  const applyVariantCategory = (ids: string[], category: string) => {
+    if (ids.length === 0) return;
+    const next = category.trim() || undefined;
+    ids.forEach((id) => updateVariant(id, { category: next }));
+    useToastStore
+      .getState()
+      .showToast(`已将 ${ids.length} 个差分放入「${next || '未分类'}」`, 'success');
+    setSelectedVariantIds([]);
+    setPendingVariantCategory(null);
+  };
+
+  const handleCategoryDialogConfirm = (category: string) => {
+    setCategoryDialogOpen(false);
+    if (selectedVariantIds.length > 0) {
+      applyVariantCategory(selectedVariantIds, category);
+    } else {
+      setPendingVariantCategory(category);
+      useToastStore
+        .getState()
+        .showToast(
+          `请勾选要放入「${category || '未分类'}」的差分，然后点「放入分类」`,
+          'info',
+        );
+    }
+  };
+
+  const variantList = character.variants || [];
+  const variantGroups = useMemo(
+    () => groupVariantsByCategory(character.variants || []),
+    [character.variants],
+  );
+  const variantCategories = useMemo(
+    () => collectVariantCategories(character.variants || []),
+    [character.variants],
+  );
+  const allGroupsCollapsed =
+    variantGroups.length > 0 && variantGroups.every((g) => !!collapsedGroups[g.key]);
+
+  const toggleAllGroups = () => {
+    if (allGroupsCollapsed) setCollapsedGroups({});
+    else setCollapsedGroups(Object.fromEntries(variantGroups.map((g) => [g.key, true])));
+  };
 
   const handleAddVariant = () => {
     const url = newVariantUrl.trim();
@@ -485,117 +551,37 @@ function CharacterEditorModal({
     setNewVariantUrl('');
   };
 
-  const handleVariantFile = async (file: File) => {
-    setUploadTasks([
-      {
-        taskId: `${Date.now()}_0`,
-        fileName: file.name || 'variant',
-        status: 'pending',
-        progress: 0,
-      },
-    ]);
-    setUploadDialogOpen(true);
-    const [res] = await uploadImagesWithProgress([file], (e) => {
-      setUploadTasks((prev) =>
-        prev.map((t) => (t.taskId === e.taskId ? { ...t, ...e } : t)),
-      );
-    });
-    if (res.ok && res.url) {
-      setNewVariantUrl(res.url);
-      // 默认差分名 = 图片文件名（去后缀）
-      const defaultName = file.name.replace(/\.[^.]+$/, '');
-      if (defaultName) setNewVariantName(defaultName);
-      useToastStore.getState().showToast('差分图片就绪', 'success');
-      // 入库到图片库人物文件夹（失败不影响编辑器正常使用）
-      try {
-        const folderId = await ensureCharacterFolder();
-        await addImageLibraryItem({ folderId, url: res.url, filename: file.name, source: 'local' });
-      } catch {}
-    } else {
-      useToastStore
-        .getState()
-        .showToast(`图片上传失败：${res.error || '未知错误'}，请检查网络后重新选择`, 'error');
-    }
+  /** 从资源库选择头像（单选，只列 URL 图片） */
+  const handlePickAvatar = (images: PickedLibraryImage[]) => {
+    const picked = images[0];
+    if (!picked) return;
+    setAvatar(picked.url);
+    updateCharacter(character.id, { avatar: picked.url });
+    useToastStore.getState().showToast('头像已更新', 'success');
   };
 
-  const handleBatchUpload = async (files: FileList) => {
-    const fileArray = Array.from(files).slice(0, 50);
-    if (fileArray.length === 0) return;
-    // 本地模式才检查本地上传总开关（远端模式直接放行）
-    if (useSettingStore.getState().imageStoreMode === 'local' && !useSettingStore.getState().localUploadEnabled) {
-      useToastStore
-        .getState()
-        .showToast('本地上传未启用，请到设置 → 图片存储模式 → 启用本地上传', 'error');
-      return;
-    }
-    // 本地模式：先弹警告
-    const confirmed = await ensureLocalWarning();
-    if (!confirmed) return;
-    setUploadTasks(
-      fileArray.map((f, i) => ({
-        taskId: `${Date.now()}_${i}`,
-        fileName: f.name || `image_${i}`,
-        status: 'pending',
-        progress: 0,
-      })),
-    );
-    setUploadDialogOpen(true);
-    const results = await uploadImagesWithProgress(fileArray, (e) => {
-      setUploadTasks((prev) =>
-        prev.map((t) => (t.taskId === e.taskId ? { ...t, ...e } : t)),
-      );
+  /** 从资源库多选 URL 图片，批量导入为差分（名称取文件名去扩展名） */
+  const handlePickVariants = (images: PickedLibraryImage[]) => {
+    if (images.length === 0) return;
+    const state = useMetaStore.getState();
+    const base = (character.variants || []).length;
+    images.forEach((img, idx) => {
+      state.addCharacterVariant(character.id, {
+        name: img.name || `差分 ${base + idx + 1}`,
+        url: img.url,
+      });
     });
-    const items: { name: string; url: string }[] = [];
-    let successCount = 0;
-    let failCount = 0;
-    results.forEach((r, i) => {
-      if (r.ok && r.url) {
-        const url = r.url;
-        const name = fileArray[i]?.name?.replace(/\.[^.]+$/, '') || `差分 ${i + 1}`;
-        items.push({ name, url });
-        successCount++;
-        // 入库到图片库人物文件夹（失败不影响编辑器正常使用）
-        const fname = fileArray[i]?.name || `image_${i}`;
-        ensureCharacterFolder()
-          .then((folderId) => addImageLibraryItem({ folderId, url, filename: fname, source: 'local' }))
-          .catch(() => {});
-      } else {
-        failCount++;
-      }
-    });
-    if (items.length > 0) {
-      if (window.dbAPI?.createCharacterVariantsBatch) {
-        await window.dbAPI.createCharacterVariantsBatch(character.id, items);
-      } else {
-        const state = useMetaStore.getState();
-        for (const item of items) {
-          state.addCharacterVariant(character.id, { name: item.name, url: item.url });
-        }
-      }
-      if (activeStoryId) {
-        useMetaStore.getState().loadMetaForStory(activeStoryId);
-      }
-    }
-    if (failCount === 0) {
-      useToastStore
-        .getState()
-        .showToast(`已批量添加 ${successCount} 个差分`, 'success');
-    } else {
-      useToastStore
-        .getState()
-        .showToast(
-          `部分失败：成功 ${successCount}，失败 ${failCount}。失败项未保存，请检查网络后重新上传。`,
-          'warning',
-        );
-    }
+    if (activeStoryId) state.loadMetaForStory(activeStoryId);
+    useToastStore.getState().showToast(`已从资源库导入 ${images.length} 个差分`, 'success');
   };
 
   const moveVariant = (id: string, dir: -1 | 1) => {
     const list = [...(character.variants || [])];
     const i = list.findIndex((v) => v.id === id);
     if (i < 0) return;
-    const j = i + dir;
-    if (j < 0 || j >= list.length) return;
+    // 分组展示后，上移/下移只在同一分类组内交换，避免跨组交换后看起来没有移动
+    const j = findSiblingVariantIndex(list, i, dir);
+    if (j < 0) return;
     [list[i], list[j]] = [list[j], list[i]];
     reorderVariants(character.id, list.map((v) => v.id));
   };
@@ -656,28 +642,43 @@ function CharacterEditorModal({
   };
 
   /**
-   * 批量添加差分：解析"差分名:url"多行输入，校验 URL 后逐条新增 variant。
+   * 批量添加差分：
+   * - 支持「分类|名称|URL」或「名称|URL」；
+   * - 兼容旧的「名称:URL」多行/逗号分隔格式；
+   * 校验 URL 后逐条新增 variant。
    */
   const handleBatchAddVariants = (text: string) => {
-    const entries = parseBatchEntries(text);
-    if (entries.length === 0) {
+    const { pipeEntries, legacyText } = splitVariantBatchText(text);
+    const legacyEntries = parseBatchEntries(legacyText);
+    if (pipeEntries.length === 0 && legacyEntries.length === 0) {
       useToastStore.getState().showToast('没有解析到有效差分', 'warning');
       setBatchVariantOpen(false);
       return;
     }
     const urlRe = /^https?:\/\//i;
-    const accepted: { key: string; value: string }[] = [];
+    const accepted: { category?: string; name: string; url: string }[] = [];
     const skipped: string[] = [];
-    for (const { key, value } of entries) {
+    for (const entry of pipeEntries) {
+      if (!urlRe.test(entry.url)) {
+        skipped.push(entry.name || entry.url || '(空)');
+        continue;
+      }
+      accepted.push({ category: entry.category, name: entry.name, url: entry.url });
+    }
+    for (const { key, value } of legacyEntries) {
       if (!urlRe.test(value)) {
         skipped.push(key || '(空)');
         continue;
       }
-      accepted.push({ key, value });
+      accepted.push({ name: key, url: value });
     }
     const state = useMetaStore.getState();
-    for (const { key, value } of accepted) {
-      state.addCharacterVariant(character.id, { name: key, url: value });
+    for (const entry of accepted) {
+      state.addCharacterVariant(character.id, {
+        name: entry.name,
+        url: entry.url,
+        category: entry.category,
+      });
     }
     if (accepted.length > 0) {
       if (activeStoryId) {
@@ -695,63 +696,24 @@ function CharacterEditorModal({
     setBatchVariantOpen(false);
   };
 
-  const handleAvatarFromFile = async (file: File) => {
-    // 本地模式才检查本地上传总开关（远端模式直接放行）
-    if (useSettingStore.getState().imageStoreMode === 'local' && !useSettingStore.getState().localUploadEnabled) {
-      useToastStore
-        .getState()
-        .showToast('本地上传未启用，请到设置 → 图片存储模式 → 启用本地上传', 'error');
-      return;
-    }
-    // 本地模式：先弹警告
-    const confirmed = await ensureLocalWarning();
-    if (!confirmed) return;
-    setUploadTasks([
-      {
-        taskId: `${Date.now()}_0`,
-        fileName: file.name || 'avatar',
-        status: 'pending',
-        progress: 0,
-      },
-    ]);
-    setUploadDialogOpen(true);
-    const [res] = await uploadImagesWithProgress([file], (e) => {
-      setUploadTasks((prev) =>
-        prev.map((t) => (t.taskId === e.taskId ? { ...t, ...e } : t)),
-      );
-    });
-    if (res.ok && res.url) {
-      setAvatar(res.url);
-      useToastStore.getState().showToast('头像已更新', 'success');
-      // 入库到图片库人物文件夹（失败不影响编辑器正常使用）
-      try {
-        const folderId = await ensureCharacterFolder();
-        await addImageLibraryItem({ folderId, url: res.url, filename: file.name, source: 'local' });
-      } catch {}
-    } else {
-      useToastStore
-        .getState()
-        .showToast(`图片上传失败：${res.error || '未知错误'}，请检查网络后重新选择`, 'error');
-    }
-  };
-
   const inputStyle = { background: 'var(--bg-input)', borderColor: 'var(--border-color)', color: 'var(--text-primary)' } as React.CSSProperties;
   const labelColor = 'var(--text-secondary)';
 
   return (
-    <div className="bg-[var(--bg-overlay)] fixed inset-0 z-50 flex items-center justify-center">
+    <div className="bg-[var(--bg-overlay)] fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div
-        className="bg-[var(--bg-base)] text-[var(--text-primary)] border border-[color:var(--border-color)] w-[90%] max-w-[720px] max-h-[90vh] overflow-y-auto rounded-lg shadow-2xl flex flex-col"
+        className="bg-[var(--bg-base)] text-[var(--text-primary)] border border-[color:var(--border-color)] w-full sm:w-[92vw] max-w-[760px] h-[92dvh] sm:h-auto sm:max-h-[90dvh] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col"
       >
         <div
-          className="border-b border-b-[color:var(--border-color)] flex items-center justify-between px-4 py-2"
+          className="shrink-0 border-b border-b-[color:var(--border-color)] bg-[var(--bg-toolbar)] flex items-center justify-between gap-3 px-4 sm:px-5 py-3"
         >
-          <div className="flex items-center gap-3">
-            <div className="text-[var(--text-primary)] flex items-center gap-1.5 text-sm font-semibold"><Icon name="pen" size={13} /> 编辑角色</div>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[var(--bg-sidebar)] text-[var(--accent)]"><Icon name="users" size={15} /></span>
+            <div className="text-[var(--text-primary)] flex items-center gap-1.5 text-sm font-semibold truncate">编辑角色</div>
           </div>
           <button aria-label="关闭"
             onClick={onClose}
-            className="text-sm transition-colors"
+            className="shrink-0 w-8 h-8 flex items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-hover)]"
             style={{ color: labelColor }}
             onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--text-primary)')}
             onMouseLeave={(e) => (e.currentTarget.style.color = labelColor)}
@@ -761,11 +723,11 @@ function CharacterEditorModal({
           </button>
         </div>
 
-        <div className="p-4 space-y-4 flex-1">
-          <div className="flex gap-4 items-start">
-            <div className="flex flex-col items-center gap-2">
+        <div className="flex-1 min-h-0 overflow-y-auto an-scroll-y p-4 sm:p-5 space-y-5">
+          <div className="flex flex-col sm:flex-row gap-4 sm:gap-5 items-center sm:items-start">
+            <div className="flex flex-col items-center gap-2 shrink-0">
               <div
-                className="bg-[var(--bg-sidebar)] border border-[color:var(--border-color)] w-28 h-28 rounded-full overflow-hidden flex items-center justify-center text-5xl"
+                className="bg-[var(--bg-sidebar)] border border-[color:var(--border-color)] w-24 h-24 rounded-full overflow-hidden flex items-center justify-center text-4xl shadow-sm"
               >
                 {avatar ? (
                   <img
@@ -781,43 +743,25 @@ function CharacterEditorModal({
                 )}
               </div>
 
-              <label
-                className="text-xs px-2 py-1 rounded cursor-pointer transition-colors"
+              <button
+                className="text-xs px-3 py-1.5 rounded-full transition-colors"
                 style={{
-                  background: 'var(--bg-sidebar)',
+                  background: 'var(--bg-card)',
                   color: 'var(--text-primary)',
                   border: '1px solid var(--border-color)',
-                  opacity: isLocalUploadDisabled ? 0.45 : 1,
-                  cursor: isLocalUploadDisabled ? 'not-allowed' : 'pointer',
+                  cursor: 'pointer',
                 }}
                 onMouseEnter={(e) => {
-                  if (isLocalUploadDisabled) return;
                   e.currentTarget.style.background = 'var(--bg-hover)';
                 }}
                 onMouseLeave={(e) => {
-                  e.currentTarget.style.background = 'var(--bg-sidebar)';
+                  e.currentTarget.style.background = 'var(--bg-card)';
                 }}
-                onClick={(e) => {
-                  if (isLocalUploadDisabled) {
-                    e.preventDefault();
-                    useToastStore.getState().showToast(localUploadDisabledReason, 'error');
-                  }
-                }}
-                title={isLocalUploadDisabled ? localUploadDisabledReason : ''}
+                onClick={() => setAvatarPickerOpen(true)}
+                title="从资源库的 URL 图片中选择头像"
               >
-                上传图片
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  disabled={isLocalUploadDisabled}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleAvatarFromFile(file);
-                    e.currentTarget.value = '';
-                  }}
-                />
-              </label>
+                从资源库选择
+              </button>
               <input
                 value={avatar}
                 onChange={(e) => setAvatar(e.target.value)}
@@ -828,7 +772,7 @@ function CharacterEditorModal({
                   }
                 }}
                 placeholder="或填写图片URL/路径"
-                className="w-40 text-[12px] border rounded px-2 py-1 outline-none"
+                className="w-full max-w-[220px] text-[12px] border rounded-lg px-2.5 py-1.5 outline-none"
                 style={inputStyle}
               />
               {avatar && (
@@ -844,48 +788,48 @@ function CharacterEditorModal({
               )}
             </div>
 
-            <div className="flex-1 space-y-2">
+            <div className="flex-1 min-w-0 w-full space-y-3">
               <div>
-                <label className="text-xs block mb-1" style={{ color: labelColor }}>姓名 *</label>
+                <label className="text-xs font-medium block mb-1" style={{ color: labelColor }}>姓名 *</label>
                 <input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="角色姓名"
-                  className="w-full border rounded px-2 py-1.5 outline-none text-sm"
+                  className="w-full border rounded-lg px-3 py-2 outline-none text-sm"
                   style={{ ...inputStyle, outline: 'none' }}
                 />
               </div>
               <div>
-                <label className="text-xs block mb-1" style={{ color: labelColor }}>性格描述</label>
+                <label className="text-xs font-medium block mb-1" style={{ color: labelColor }}>性格描述</label>
                 <textarea
                   value={personality}
                   onChange={(e) => setPersonality(e.target.value)}
                   placeholder="例如：开朗活泼、内心坚强、说话直率..."
                   rows={4}
-                  className="w-full border rounded px-2 py-1.5 outline-none text-sm resize-y"
+                  className="w-full border rounded-lg px-3 py-2 outline-none text-sm resize-y"
                   style={inputStyle}
                 />
               </div>
               <div>
-                <label className="text-xs block mb-1" style={{ color: labelColor }}>备注（可选）</label>
+                <label className="text-xs font-medium block mb-1" style={{ color: labelColor }}>备注（可选）</label>
                 <textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="其他备注信息..."
                   rows={2}
-                  className="w-full border rounded px-2 py-1.5 outline-none text-sm resize-y"
+                  className="w-full border rounded-lg px-3 py-2 outline-none text-sm resize-y"
                   style={inputStyle}
                 />
               </div>
             </div>
           </div>
 
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs" style={{ color: labelColor }}>属性表</label>
+          <div className="rounded-xl border border-[color:var(--border-color)] bg-[var(--bg-card)] p-3">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <label className="text-xs font-semibold" style={{ color: labelColor }}>属性表</label>
               <button
                 onClick={() => setBatchAttrOpen(true)}
-                className="bg-[var(--bg-sidebar)] text-[var(--text-secondary)] border border-[color:var(--border-color)] text-[12px] px-2 py-0.5 rounded whitespace-nowrap"
+                className="bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[color:var(--border-color)] text-[12px] px-2.5 py-1 rounded-full whitespace-nowrap hover:bg-[var(--bg-hover)]"
                 title="批量添加属性"
               >
                 批量添加
@@ -898,122 +842,205 @@ function CharacterEditorModal({
           </div>
 
           {/* 差分管理 */}
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs" style={{ color: labelColor }}>
+          <div className="rounded-xl border border-[color:var(--border-color)] bg-[var(--bg-card)] p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <label className="text-xs font-semibold" style={{ color: labelColor }}>
                 人物差分（表情/姿势/服饰等图片变体）
               </label>
               <div className="flex items-center gap-2">
                 <span className="text-[12px]" style={{ color: labelColor }}>
-                  共 {(character.variants || []).length} 个
+                  共 {variantList.length} 个
                 </span>
                 <button
+                  onClick={() => setCategoryDialogOpen(true)}
+                  className="bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[color:var(--border-color)] text-[12px] px-2.5 py-1 rounded-full whitespace-nowrap hover:bg-[var(--bg-hover)]"
+                  title="输入分类名，然后勾选差分放入该分类"
+                >
+                  分类
+                </button>
+                {variantList.length > 0 && (
+                  <button
+                    onClick={toggleAllGroups}
+                    className="bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[color:var(--border-color)] text-[12px] px-2.5 py-1 rounded-full whitespace-nowrap hover:bg-[var(--bg-hover)]"
+                    title="折叠全部差分分类 / 展开全部差分分类"
+                  >
+                    {allGroupsCollapsed ? '展开全部' : '折叠全部'}
+                  </button>
+                )}
+                <button
                   onClick={() => setBatchVariantOpen(true)}
-                  className="bg-[var(--bg-sidebar)] text-[var(--text-secondary)] border border-[color:var(--border-color)] text-[12px] px-2 py-0.5 rounded whitespace-nowrap"
-                  title="批量添加差分（差分名:url，每行一个）"
+                  className="bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[color:var(--border-color)] text-[12px] px-2.5 py-1 rounded-full whitespace-nowrap hover:bg-[var(--bg-hover)]"
+                  title="批量添加差分（每行：分类|名称|URL 或 名称:URL）"
                 >
                   批量添加
                 </button>
               </div>
             </div>
 
-            {/* 现有差分列表 */}
-            <div className="space-y-1 mb-2">
-              {(character.variants || []).map((v, idx) => (
-                <div
-                  key={v.id}
-                  className="border-[color:var(--border-color)] bg-[var(--bg-sidebar)] flex items-center gap-2 px-2 py-1.5 rounded border"
+            {pendingVariantCategory !== null && (
+              <div
+                className="flex flex-wrap items-center gap-2 px-2.5 py-1.5 mb-2 text-[11.5px]"
+                style={{
+                  background: 'var(--an-lemon-soft)',
+                  border: '2px solid var(--an-ink)',
+                  borderRadius: 'var(--an-radius-sm)',
+                  color: 'var(--an-ink)',
+                }}
+              >
+                <span className="flex-1 min-w-[160px]">
+                  请勾选要放入「{pendingVariantCategory || '未分类'}」的差分（已选{' '}
+                  {selectedVariantIds.length} 个）
+                </span>
+                <button
+                  onClick={() => applyVariantCategory(selectedVariantIds, pendingVariantCategory)}
+                  disabled={selectedVariantIds.length === 0}
+                  className="an-btn an-btn--sm an-btn--pink disabled:opacity-40"
                 >
-                  <div
-                    className="bg-[var(--bg-base)] border border-[color:var(--border-color)] w-10 h-10 rounded shrink-0 relative overflow-hidden"
-                  >
-                    <img
-                      src={v.url}
-                      alt={v.name}
-                      className="absolute inset-0 w-full h-full object-cover"
-                      onError={async (e) => {
-                        const img = e.currentTarget as HTMLImageElement;
-                        // v36: 与 ImageLibraryPage 一致,local:// 协议失败时通过 IPC 读 dataUrl 兜底
-                        if (v.url.startsWith('local://') && !img.dataset.fallbackTried) {
-                          img.dataset.fallbackTried = '1';
-                          try {
-                            const res = await window.electronAPI?.readAsDataUrl?.(v.url);
-                            if (res?.ok && res.dataUrl) {
-                              img.src = res.dataUrl;
-                              return;  // 兜底成功,不显示 fallback
-                            }
-                          } catch {}
-                        }
-                        img.style.display = 'none';
-                        const fallback = img.parentElement?.querySelector('.img-fallback') as HTMLElement | null;
-                        if (fallback) fallback.style.display = 'flex';
-                        console.warn('[VariantImage] 加载失败:', v.url);
-                      }}
-                    />
-                    <div
-                      className="text-[var(--text-muted)] img-fallback absolute inset-0 hidden items-center justify-center text-xs font-semibold"
-                    >
-                      {(v.name || '?').charAt(0)}
-                    </div>
-                  </div>
-                  <input
-                    value={v.name}
-                    onChange={(e) => updateVariant(v.id, { name: e.target.value })}
-                    placeholder="差分名称"
-                    className="flex-1 border rounded px-2 py-1 outline-none text-xs"
-                    style={inputStyle}
-                  />
-                  <input
-                    value={v.url}
-                    onChange={(e) => updateVariant(v.id, { url: e.target.value })}
-                    onBlur={() => {
-                      // 即时保存差分 URL
-                      if (v.url.trim()) updateVariant(v.id, { url: v.url.trim() });
-                    }}
-                    placeholder="图片 URL"
-                    className="flex-1 border rounded px-2 py-1 outline-none text-xs"
-                    style={inputStyle}
-                  />
-                  <button
-                    onClick={() => moveVariant(v.id, -1)}
-                    disabled={idx === 0}
-                    className="bg-[var(--bg-base)] text-[var(--text-secondary)] border border-[color:var(--border-color)] text-xs px-1.5 py-0.5 rounded disabled:opacity-30"
-                    title="上移"
-                  >
-                    ↑
-                  </button>
-                  <button
-                    onClick={() => moveVariant(v.id, 1)}
-                    disabled={idx === (character.variants || []).length - 1}
-                    className="bg-[var(--bg-base)] text-[var(--text-secondary)] border border-[color:var(--border-color)] text-xs px-1.5 py-0.5 rounded disabled:opacity-30"
-                    title="下移"
-                  >
-                    ↓
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (richTextEditorCommandsRef?.current) {
-                        richTextEditorCommandsRef.current.insertImage(v.url, NGA_DEFAULT_IMAGE_SIZE);
+                  放入分类
+                </button>
+                <button
+                  onClick={() => {
+                    setPendingVariantCategory(null);
+                    setSelectedVariantIds([]);
+                  }}
+                  className="an-btn an-btn--sm an-btn--ghost"
+                >
+                  取消
+                </button>
+              </div>
+            )}
+
+            {/* 现有差分列表：按分类分组，可折叠收拢 */}
+            <div className="space-y-2 mb-2">
+              {variantGroups.map((group) => {
+                const collapsed = pendingVariantCategory === null && !!collapsedGroups[group.key];
+                return (
+                  <div key={group.key} className="space-y-1">
+                    <VariantGroupHeader
+                      label={group.label}
+                      count={group.items.length}
+                      collapsed={collapsed}
+                      onToggle={() =>
+                        setCollapsedGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }))
                       }
-                    }}
-                    disabled={!richTextEditorCommandsRef?.current}
-                    className="bg-[var(--accent-bg)] text-[var(--accent)] border border-[color:var(--accent)] text-xs px-1.5 py-0.5 rounded transition-colors disabled:opacity-30"
-                    title="插入到编辑器"
-                  >
-                    插入
-                  </button>
-                  <button aria-label="删除"
-                    onClick={() => {
-                      setPendingDeleteVariant({ id: v.id, name: v.name });
-                    }}
-                    className="bg-[var(--danger-soft)] text-[var(--danger)] text-xs px-1.5 py-0.5 rounded"
-                    title="删除"
-                  >
-                    <Icon name="x" size={12} />
-                  </button>
-                </div>
-              ))}
-              {(character.variants || []).length === 0 && (
+                    />
+                    {!collapsed &&
+                      group.items.map(({ variant: v, index: idx }) => {
+                        const hasPrev = findSiblingVariantIndex(variantList, idx, -1) >= 0;
+                        const hasNext = findSiblingVariantIndex(variantList, idx, 1) >= 0;
+                        return (
+                          <div
+                            key={v.id}
+                            className="border-[color:var(--border-color)] bg-[var(--bg-toolbar)] flex flex-wrap sm:flex-nowrap items-center gap-2 px-2 py-2 rounded-lg border"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selectedVariantIds.includes(v.id)}
+                              onChange={() => toggleVariantSelect(v.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              aria-label={`选择差分 ${v.name}`}
+                              title="勾选后可通过顶部「分类」按钮归类"
+                              style={{ accentColor: 'var(--an-pink)' }}
+                              className="shrink-0"
+                            />
+                            <div
+                              className="bg-[var(--bg-base)] border border-[color:var(--border-color)] w-10 h-10 rounded-md shrink-0 relative overflow-hidden"
+                            >
+                              <img
+                                src={v.url}
+                                alt={v.name}
+                                className="absolute inset-0 w-full h-full object-cover"
+                                onError={async (e) => {
+                                  const img = e.currentTarget as HTMLImageElement;
+                                  // v36: 与 ImageLibraryPage 一致,local:// 协议失败时通过 IPC 读 dataUrl 兜底
+                                  if (v.url.startsWith('local://') && !img.dataset.fallbackTried) {
+                                    img.dataset.fallbackTried = '1';
+                                    try {
+                                      const res = await window.electronAPI?.readAsDataUrl?.(v.url);
+                                      if (res?.ok && res.dataUrl) {
+                                        img.src = res.dataUrl;
+                                        return;  // 兜底成功,不显示 fallback
+                                      }
+                                    } catch {}
+                                  }
+                                  img.style.display = 'none';
+                                  const fallback = img.parentElement?.querySelector('.img-fallback') as HTMLElement | null;
+                                  if (fallback) fallback.style.display = 'flex';
+                                  console.warn('[VariantImage] 加载失败:', v.url);
+                                }}
+                              />
+                              <div
+                                className="text-[var(--text-muted)] img-fallback absolute inset-0 hidden items-center justify-center text-xs font-semibold"
+                              >
+                                {(v.name || '?').charAt(0)}
+                              </div>
+                            </div>
+                            <div className="flex-1 min-w-[180px] grid grid-cols-1 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-1.5">
+                              <input
+                                value={v.name}
+                                onChange={(e) => updateVariant(v.id, { name: e.target.value })}
+                                placeholder="差分名称"
+                                className="w-full min-w-0 border rounded-md px-2 py-1.5 outline-none text-xs"
+                                style={inputStyle}
+                              />
+                              <input
+                                value={v.url}
+                                onChange={(e) => updateVariant(v.id, { url: e.target.value })}
+                                onBlur={() => {
+                                  // 即时保存差分 URL
+                                  if (v.url.trim()) updateVariant(v.id, { url: v.url.trim() });
+                                }}
+                                placeholder="图片 URL"
+                                className="w-full min-w-0 border rounded-md px-2 py-1.5 outline-none text-xs"
+                                style={inputStyle}
+                              />
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                onClick={() => moveVariant(v.id, -1)}
+                                disabled={!hasPrev}
+                                className="bg-[var(--bg-base)] text-[var(--text-secondary)] border border-[color:var(--border-color)] text-xs w-7 h-7 rounded-md disabled:opacity-30"
+                                title="在同分类内上移"
+                              >
+                                ↑
+                              </button>
+                              <button
+                                onClick={() => moveVariant(v.id, 1)}
+                                disabled={!hasNext}
+                                className="bg-[var(--bg-base)] text-[var(--text-secondary)] border border-[color:var(--border-color)] text-xs w-7 h-7 rounded-md disabled:opacity-30"
+                                title="在同分类内下移"
+                              >
+                                ↓
+                              </button>
+                              <button
+                                onClick={() => {
+                                  if (richTextEditorCommandsRef?.current) {
+                                    richTextEditorCommandsRef.current.insertImage(v.url, NGA_DEFAULT_IMAGE_SIZE);
+                                  }
+                                }}
+                                disabled={!richTextEditorCommandsRef?.current}
+                                className="bg-[var(--accent-bg)] text-[var(--accent)] border border-[color:var(--accent)] text-xs px-2 py-1 rounded-md transition-colors disabled:opacity-30"
+                                title="插入到编辑器"
+                              >
+                                插入
+                              </button>
+                              <button aria-label="删除"
+                                onClick={() => {
+                                  setPendingDeleteVariant({ id: v.id, name: v.name });
+                                }}
+                                className="bg-[var(--danger-soft)] text-[var(--danger)] text-xs w-7 h-7 rounded-md flex items-center justify-center"
+                                title="删除"
+                              >
+                                <Icon name="x" size={12} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                );
+              })}
+              {variantList.length === 0 && (
                 <div
                   className="text-[12px] italic text-center py-2"
                   style={{ color: labelColor }}
@@ -1024,90 +1051,38 @@ function CharacterEditorModal({
             </div>
 
             {/* 添加新差分 */}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 mt-2">
               <input
                 value={newVariantName}
                 onChange={(e) => setNewVariantName(e.target.value)}
                 placeholder="差分名称（可空）"
-                className="w-32 border rounded px-2 py-1 outline-none text-xs"
+                className="w-full sm:w-32 border rounded-md px-2 py-1.5 outline-none text-xs"
                 style={inputStyle}
               />
               <input
                 value={newVariantUrl}
                 onChange={(e) => setNewVariantUrl(e.target.value)}
-                placeholder="图片 URL 或点击右侧上传"
-                className="flex-1 border rounded px-2 py-1 outline-none text-xs"
+                placeholder="图片 URL，或点击右侧从资源库选择"
+                className="flex-1 min-w-[160px] border rounded-md px-2 py-1.5 outline-none text-xs"
                 style={inputStyle}
               />
               <button
-                onClick={() => {
-                  if (isLocalUploadDisabled) {
-                    useToastStore.getState().showToast(localUploadDisabledReason, 'error');
-                    return;
-                  }
-                  newVariantFileRef.current?.click();
-                }}
-                disabled={isLocalUploadDisabled}
-                className="text-xs px-2 py-1 rounded whitespace-nowrap"
+                onClick={() => setVariantPickerOpen(true)}
+                className="text-xs px-2.5 py-1.5 rounded-full whitespace-nowrap"
                 style={{
-                  background: 'var(--bg-sidebar)',
+                  background: 'var(--bg-card)',
                   color: 'var(--text-primary)',
                   border: '1px solid var(--border-color)',
-                  opacity: isLocalUploadDisabled ? 0.45 : 1,
-                  cursor: isLocalUploadDisabled ? 'not-allowed' : 'pointer',
+                  cursor: 'pointer',
                 }}
-                title={isLocalUploadDisabled ? localUploadDisabledReason : '从本地上传'}
+                title="从资源库的 URL 图片中多选，差分名自动取图片名"
               >
-                <span className="inline-flex items-center gap-1"><Icon name="upload" size={12} /> 上传</span>
+                <span className="inline-flex items-center gap-1"><Icon name="folder" size={12} /> 资源库多选</span>
               </button>
-              <button
-                onClick={() => {
-                  if (isLocalUploadDisabled) {
-                    useToastStore.getState().showToast(localUploadDisabledReason, 'error');
-                    return;
-                  }
-                  batchUploadRef.current?.click();
-                }}
-                disabled={isLocalUploadDisabled}
-                className="text-xs px-2 py-1 rounded whitespace-nowrap"
-                style={{
-                  background: 'var(--bg-sidebar)',
-                  color: 'var(--text-primary)',
-                  border: '1px solid var(--border-color)',
-                  opacity: isLocalUploadDisabled ? 0.45 : 1,
-                  cursor: isLocalUploadDisabled ? 'not-allowed' : 'pointer',
-                }}
-                title={isLocalUploadDisabled ? localUploadDisabledReason : '批量上传差分（最多50张）'}
-              >
-                <span className="inline-flex items-center gap-1"><Icon name="folder" size={12} /> 批量上传</span>
-              </button>
-              <input
-                ref={newVariantFileRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) handleVariantFile(file);
-                  e.target.value = '';
-                }}
-              />
-              <input
-                ref={batchUploadRef}
-                type="file"
-                multiple
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  const files = e.target.files;
-                  if (files && files.length > 0) handleBatchUpload(files);
-                  e.target.value = '';
-                }}
-              />
               <button
                 onClick={handleAddVariant}
                 disabled={!newVariantUrl.trim()}
-                className="bg-[var(--success)] text-[var(--text-on-accent)] text-xs px-2 py-1 rounded whitespace-nowrap disabled:opacity-40"
+                className="bg-[var(--success)] text-[var(--text-on-accent)] text-xs px-3 py-1.5 rounded-full whitespace-nowrap disabled:opacity-40"
               >
                 + 添加
               </button>
@@ -1116,11 +1091,11 @@ function CharacterEditorModal({
         </div>
 
         <div
-          className="border-t border-t-[color:var(--border-color)] bg-[var(--bg-sidebar)] flex items-center justify-between px-4 py-3"
+          className="shrink-0 border-t border-t-[color:var(--border-color)] bg-[var(--bg-toolbar)] flex flex-wrap items-center justify-between gap-2 px-4 py-3"
         >
           <button
             onClick={handleDelete}
-            className="bg-[var(--danger-soft)] text-[var(--danger)] text-xs px-2 py-1 rounded transition-colors"
+            className="bg-[var(--danger-soft)] text-[var(--danger)] text-xs px-3 py-1.5 rounded-full transition-colors"
             onMouseEnter={(e) => {
               e.currentTarget.style.background = 'var(--danger)';
               e.currentTarget.style.color = 'var(--text-on-accent)';
@@ -1132,7 +1107,7 @@ function CharacterEditorModal({
           >
             删除此角色
           </button>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 justify-end">
             <button
               onClick={() => {
                 const tplName = (name || '未命名角色').trim();
@@ -1146,7 +1121,7 @@ function CharacterEditorModal({
                   variants: character.variants || [],
                 });
               }}
-              className="bg-[var(--bg-card)] text-[var(--text-primary)] border border-[color:var(--border-color)] text-xs px-3 py-1 rounded transition-colors"
+              className="bg-[var(--bg-card)] text-[var(--text-primary)] border border-[color:var(--border-color)] text-xs px-3 py-1.5 rounded-full transition-colors"
               onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg-hover)')}
               onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--bg-card)')}
               title="把当前角色保存为模板（包括差分）"
@@ -1155,7 +1130,7 @@ function CharacterEditorModal({
             </button>
             <button
               onClick={onClose}
-              className="bg-[var(--bg-sidebar)] text-[var(--text-primary)] border border-[color:var(--border-color)] text-xs px-3 py-1 rounded transition-colors"
+              className="bg-[var(--bg-card)] text-[var(--text-primary)] border border-[color:var(--border-color)] text-xs px-3 py-1.5 rounded-full transition-colors"
               onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg-hover)')}
               onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--bg-sidebar)')}
             >
@@ -1163,7 +1138,7 @@ function CharacterEditorModal({
             </button>
             <button
               onClick={save}
-              className="bg-[var(--success)] text-[var(--text-on-accent)] text-xs px-3 py-1 rounded transition-colors"
+              className="bg-[var(--success)] text-[var(--text-on-accent)] text-xs px-4 py-1.5 rounded-full font-medium transition-colors"
               onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.85')}
               onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
             >
@@ -1214,10 +1189,18 @@ function CharacterEditorModal({
         onCancel={() => setBatchAttrOpen(false)}
       />
 
+      <VariantCategoryDialog
+        open={categoryDialogOpen}
+        categories={variantCategories}
+        selectedCount={selectedVariantIds.length}
+        onConfirm={handleCategoryDialogConfirm}
+        onClose={() => setCategoryDialogOpen(false)}
+      />
+
       <InputDialog
               open={batchVariantOpen}
               title="批量添加差分"
-              placeholder={'差分1:https://example.com/1.png,\n差分2:https://example.com/2.png'}
+              placeholder={'表情|微笑|https://example.com/1.png\n差分2:https://example.com/2.png'}
               defaultValue=""
               multiline
               rows={10}
@@ -1227,11 +1210,20 @@ function CharacterEditorModal({
               onCancel={() => setBatchVariantOpen(false)}
             />
 
-      {/* 上传进度弹窗 */}
-      <UploadProgressDialog
-        open={uploadDialogOpen}
-        tasks={uploadTasks}
-        onClose={() => setUploadDialogOpen(false)}
+      {/* 资源库选图：头像单选 / 差分多选 */}
+      <ImageLibraryPicker
+        open={avatarPickerOpen}
+        title="选择角色头像（资源库 URL 图片）"
+        onPick={handlePickAvatar}
+        onClose={() => setAvatarPickerOpen(false)}
+      />
+      <ImageLibraryPicker
+        open={variantPickerOpen}
+        multiple
+        title="选择差分图片（资源库 URL 图片，可多选）"
+        excludeUrls={(character.variants || []).map((v) => v.url).filter(Boolean)}
+        onPick={handlePickVariants}
+        onClose={() => setVariantPickerOpen(false)}
       />
     </div>
   );

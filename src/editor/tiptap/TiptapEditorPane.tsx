@@ -36,6 +36,7 @@ import { EditorToolbar, type ShortcutHandlers } from '../../components/editor/Ed
 import { ContextMenu, type ContextMenuItemConfig } from '../../components/common/ContextMenu';
 import { useEditorStore } from '../../store/editorStore';
 import { useToastStore } from '../../store/toastStore';
+import { openImageLightbox } from '../../store/lightboxStore';
 import { countWordsFromHtml } from '../../components/pages/HomePage';
 import { getCurrentStyles } from './currentStyles';
 import { setLastEditorRange, domShowsContent } from './domState';
@@ -90,15 +91,17 @@ const INJECTED_CSS = `
     margin-right: 0;
   }
 
-  /* 骰子卡片：同样 inline-block，可与文本同行拖动 */
+  /* 骰子卡片：块级独占整行，避免左右还能输入文字 */
   .anke-editor-content div[data-type="dice-card"] {
     position: relative;
-    display: inline-block !important;
+    display: block !important;
+    width: 100% !important;
     vertical-align: middle;
     user-select: auto;
     cursor: grab;
     outline: none;
     max-width: 100%;
+    box-sizing: border-box;
   }
   .anke-editor-content div[data-type="dice-card"][data-selected="true"] {
     outline: 2px solid var(--accent) !important;
@@ -823,6 +826,27 @@ export function TiptapEditorPane({
     gestureRef.current = null;
   };
 
+  /**
+   * 点击编辑区留白（外层 padding / 滚动容器空白）时的光标落点：
+   * - 空文档：光标直接落在最前面，用户可立刻从开头输入
+   * - 点在正文下方空白：落到文末（与 Word 行为一致）
+   * - 点在正文上方空白：落到文首
+   */
+  const handleBlankAreaMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    const current = editorRefInternal.current;
+    if (!current || !editable) return;
+    const target = e.target as HTMLElement;
+    // 只接管"点击容器本身"的留白；正文内部的点击交给 ProseMirror 自己处理
+    if (target !== e.currentTarget) return;
+    e.preventDefault();
+    if (current.isEmpty) {
+      current.commands.focus('start');
+      return;
+    }
+    const rect = current.view.dom.getBoundingClientRect();
+    current.commands.focus(e.clientY > rect.bottom ? 'end' : 'start');
+  };
+
   return (
     <div
       className={`${className} flex flex-col flex-[1] min-h-[0px] bg-[var(--bg-editor)] border border-[color:var(--border-color)] rounded-[var(--radius-control)] overflow-hidden`}
@@ -854,6 +878,7 @@ export function TiptapEditorPane({
         onTouchEnd={handleTouchEndScroll}
         onTouchCancel={handleTouchEndScroll}
         onWheel={handleWheel}
+        onMouseDown={handleBlankAreaMouseDown}
         className="flex-[1] min-h-[0px] overflow-y-auto overflow-x-hidden relative anke-editor-scroll"
       >
         {showZoomHint && (
@@ -876,17 +901,31 @@ export function TiptapEditorPane({
           className={ANKE_CONTENT_CLASS}
           style={{
             minHeight: '100%',
-            padding: '24px 32px',
+            padding: '4px 6px',
             outline: 'none',
             cursor: editable ? 'text' : 'default',
             zoom, // Ctrl+滚轮缩放（Chrome/Electron 原生支持）
             ...(style || {}),
+          }}
+          onMouseDown={(e: React.MouseEvent<HTMLDivElement>) => {
+            // 点击内边距留白（外层 EditorContent 自身）时把光标放到正文首/尾
+            if (e.target === e.currentTarget) handleBlankAreaMouseDown(e);
           }}
           onContextMenu={(e: React.MouseEvent<HTMLDivElement>) => {
             e.preventDefault();
             const sel = window.getSelection();
             const hasSelection = !!(sel && !sel.isCollapsed && sel.toString().trim());
             setCtxMenu({ x: e.clientX, y: e.clientY, hasSelection });
+          }}
+          onDoubleClick={(e: React.MouseEvent<HTMLDivElement>) => {
+            const target = e.target as HTMLElement | null;
+            const img = target?.closest('img') as HTMLImageElement | null;
+            if (!img) return;
+            const src = img.getAttribute('src');
+            if (!src) return;
+            e.preventDefault();
+            e.stopPropagation();
+            openImageLightbox(src, img.getAttribute('alt') || '');
           }}
         />
       </div>

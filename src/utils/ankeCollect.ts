@@ -7,6 +7,7 @@
 
 import { parseThreadUrl, type RawPost } from './ngaCrawler';
 import { bbcodeToHtml } from './ngaBBCodeToHtml';
+import { collectNgaAny } from './mobileCrawler';
 
 /** 节切分模式 */
 export type SectionMode = 'single' | 'one-per-floor' | 'every-n';
@@ -252,11 +253,11 @@ export async function collectAnkeToWorkJson(
     return { ok: false, error: '楼层范围不合法' };
   }
 
-  // 3. 调主进程（用与 collectNga 一致的 IPC shape）
+  // 3. 走平台抓取层（桌面 = 主进程 IPC，安卓 = CapacitorHttp 本机抓取）
   //    后端已有单页自动重试 3 次，此处不再外层重试（避免重复爬全部页面且丢失 failedPages）
   //    authorid 优先用 opts.authorid，其次从 URL 解析（兼容旧调用方）
   const parsedAuthorid = opts.authorid || parsed.authorid;
-  const collectRes = await window.electronAPI?.collectNga?.({
+  const collectRes = await collectNgaAny({
     url: opts.url,
     startFloor: opts.startFloor,
     endFloor: opts.endFloor,

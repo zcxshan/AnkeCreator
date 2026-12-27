@@ -294,15 +294,25 @@ export const useDiceStore = create<DiceStoreState>((set, get) => ({
     set((s) => {
       if (!s.dialog.draft) return {};
       const current = s.dialog.draft;
-      const faces = current.faces ?? 2;
       const options = current.options ?? [];
+      const faces = Math.max(1, Math.floor(current.faces ?? 2));
+      // 新增选项的骰点自动在上一个最大骰点基础上 +1；面数不足时同步扩展面数
+      let maxPoint = 0;
+      for (const opt of options) {
+        const vals = parseValueExpression(String(opt.displayValue ?? ''));
+        for (const v of vals) {
+          if (Number.isFinite(v) && v > maxPoint) maxPoint = v;
+        }
+      }
+      const nextPoint = maxPoint + 1;
+      const nextFaces = Math.max(faces, nextPoint);
       const nextOpt: DiceOptionValue = {
         id: createOptionId(),
-        displayValue: String(faces),
-        values: [faces],
+        displayValue: String(nextPoint),
+        values: [nextPoint],
         content: '新选项',
       };
-      const next: DiceConfig = { ...current, options: [...options, nextOpt] };
+      const next: DiceConfig = { ...current, faces: nextFaces, options: [...options, nextOpt] };
       return { dialog: { ...s.dialog, draft: next } };
     }),
 

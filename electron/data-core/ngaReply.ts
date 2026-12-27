@@ -32,6 +32,11 @@ export interface ReplyParams {
   tid: string
   fid?: string
   content: string
+  /**
+   * 已上传但尚未随帖子发布的附件信息（来自 attach.php 响应）。
+   * NGA 只有在帖子发布后附件链接才对外可见，因此必须随回复一起提交。
+   */
+  attachments?: Array<{ attachment: string; checkCode: string }>
 }
 
 /**
@@ -50,6 +55,14 @@ export function buildReplyBody(params: ReplyParams): string {
   body.set('post_opt', '0')
   // 请求正文按 UTF-8 发送，显式告诉服务端编码
   body.set('__inchst', 'UTF-8')
+  // 附件：NGA 要求每个附件信息/校验码以制表符分隔，并带结尾制表符
+  if (params.attachments && params.attachments.length > 0) {
+    const list = params.attachments.filter((a) => a?.attachment && a?.checkCode)
+    if (list.length > 0) {
+      body.set('attachments', list.map((a) => a.attachment).join('\t') + '\t')
+      body.set('attachments_check', list.map((a) => a.checkCode).join('\t') + '\t')
+    }
+  }
   return body.toString()
 }
 

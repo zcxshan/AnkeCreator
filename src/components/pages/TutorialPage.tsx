@@ -39,7 +39,13 @@ const TUTORIAL_TOPICS: TutorialTopic[] = [
           <code>1d10+2d50</code>,
           '、',
           <code>1d100+50</code>,
-          '），选项骰子可自定义面数和选项命中内容。配置后点击确定，骰子卡片会插入到光标位置。点击卡片上的「投掷」按钮即可模拟掷骰。',
+          '），选项骰子可自定义面数和选项命中内容。配置后点击确定，骰子卡片会插入到光标位置。点击卡片上的「投掷」按钮即可模拟掷骰。导出的 BBCode 最后一行会写出完整计算过程：多颗骰子展开为 ',
+          <code>2d100=64+23=87</code>,
+          '，带修正值时为 ',
+          <code>1d100+10=50+10=60</code>,
+          '，单骰无修正时保持 ',
+          <code>1d100=50</code>,
+          '。',
         ],
       },
       { title: '4. 管理章节', description: '左侧章节列表可以新增（「+ 新章节」）、重命名（点击章节标题编辑）、删除和调整顺序。点击章节会切换到该章节的编辑内容。' },
@@ -87,7 +93,7 @@ const TUTORIAL_TOPICS: TutorialTopic[] = [
         description: [
           '点击工具栏的「',
           <span className="inline-flex items-center gap-1"><Icon name="image" size={12} />图片</span>,
-          '」按钮，选择方式有两种：① 本地上传（从电脑选择图片文件）；② URL 粘贴（粘贴图片链接后点击确定）。图片会以原子块的形式插入到光标位置。',
+          '」按钮，选择「用 URL」粘贴图片链接后点击确定（本地上传入口已移除，图片统一走资源库 URL / NGA 图床）。图片会以原子块的形式插入到光标位置。',
         ],
       },
       {
@@ -95,7 +101,7 @@ const TUTORIAL_TOPICS: TutorialTopic[] = [
         description: [
           '在左侧「',
           <span className="inline-flex items-center gap-1"><Icon name="user" size={12} />人物角色</span>,
-          '」视图中点击「+ 新建角色」创建人物。进入人物编辑详情的「差分图」区域，点击「添加图片」上传差分（如开心、生气等不同表情）。每个差分可设置备注，旁边有「插入」按钮可把差分图插入到当前光标位置。',
+          '」视图中点击「+ 新建角色」创建人物。人物头像为单选，差分图为多选：点「资源库」从资源库的 URL 图片中选择，差分名称自动取图片名。每个差分旁边有「插入」按钮可把差分图插入到当前光标位置。',
         ],
       },
       {
@@ -107,19 +113,16 @@ const TUTORIAL_TOPICS: TutorialTopic[] = [
         ],
       },
       {
-        title: '4. 选择图片存储模式',
+        title: '4. 图片存储与 NGA 图床',
         description: [
-          '在顶栏「',
-          <span className="inline-flex items-center gap-1"><Icon name="settings" size={12} />设置</span>,
-          '」中可选择：',
-          <b>远端图床（默认）</b>,
-          '自动依次尝试 catbox.moe / sm.ms / 0x0.st / telegra.ph，失败自动回退到下一个；',
-          <b>本地保存</b>,
-          '保存到 ',
+          '人物头像与差分的图片统一从资源库的「URL」图片中选择：先在资源库「图片」页用 ',
+          <b>「NGA 图床」</b>,
+          ' 直传（需登录 NGA）或用「URL 上传」粘贴外链地址，再回到人物面板点「资源库」选图。',
+          '资源库自身的「本地上传」仍可用，图片会保存到 ',
           <code>&lt;安装路径&gt;/data/images/</code>,
-          ' 文件夹，使用 ',
+          '（安卓端为 app 私有目录），使用 ',
           <code>local://</code>,
-          ' 协议访问。批量上传时会弹出进度窗口，可按 ESC 关闭。',
+          ' 协议访问；需要 NGA 论坛能正常显示时，请用 NGA 图床把它转成站内 URL。',
         ],
       },
       {
@@ -462,6 +465,17 @@ const TUTORIAL_TOPICS: TutorialTopic[] = [
           <>安卓端配置 <code>windowSoftInputMode=adjustResize</code>，键盘弹出时网页被压缩而不是被覆盖，编辑区域始终可见。全屏模式下编辑停止 800ms 后自动保存。安卓端不支持部分桌面端功能（如 EPUB 导出、寻找安科、玩转盘等），相关入口会显示「仅桌面版可用」提示。</>
         ),
       },
+      {
+        title: '7. 数据存储结构说明',
+        description: (
+          <>
+            作品正文与人物 / 章节 / 节 / 大纲等结构化数据：桌面端存 SQLite 数据文件，安卓端与浏览器存 IndexedDB（数据库名 <code>anke-creator</code>）。<br />
+            图片：统一保存到 <code>data/images/</code>，数据库里只记录相对路径。<br />
+            偏好设置（主题、NGA 登录态、图床 / 上传开关、NGA URL 补全规则、骰子音效等）存 localStorage，按版本号自动迁移，老版本设置不会丢失。<br />
+            编辑内容采用 500ms 防抖自动保存，并在切换章节、关闭窗口、安卓端切后台前强制落盘；写盘失败会保留待保存内容并提示重试。
+          </>
+        ),
+      },
     ],
   },
   {
@@ -476,7 +490,7 @@ const TUTORIAL_TOPICS: TutorialTopic[] = [
           <>在编辑器中可使用以下快捷键快速插入原子块：<br />• <b>Ctrl+Shift+Q</b>：引用块（<code><span className="inline-flex items-center gap-1"><Icon name="quote" size={12} />引用</span></code>）<br />• <b>Ctrl+Shift+C</b>：折叠块（<code><span className="inline-flex items-center gap-1"><Icon name="arrowDown" size={12} />折叠</span></code>）<br />• <b>Ctrl+Shift+D</b>：插入骰子（<code><span className="inline-flex items-center gap-1"><Icon name="dices" size={12} />骰子</span></code>）<br />• <b>Ctrl+Shift+S</b>：删除线（<code>̶S̶ 删除线</code>）</>
         ),
       },
-      { title: '2. 工具栏提示', description: '鼠标悬停在工具栏按钮上 1 秒左右，弹出的 tooltip 会显示该按钮对应的快捷键（如「Ctrl+Shift+D」），方便不熟悉快捷键的用户随时查看。' },
+      { title: '2. 工具栏提示', description: '鼠标悬停在工具栏按钮上会立即弹出与应用风格一致的提示气泡（不会再被下拉面板遮挡），显示按钮用途及对应快捷键（如「Ctrl+Shift+D」），方便不熟悉快捷键的用户随时查看。' },
       { title: '3. 与系统快捷键的关系', description: '这些快捷键都带 Ctrl+Shift 修饰，避免和系统 / 浏览器 / 富文本原生快捷键（如 Ctrl+B 加粗、Ctrl+C 复制）冲突。在文本输入框 / 引用块 / 折叠块内均生效。' },
     ],
   },
@@ -561,6 +575,22 @@ const TUTORIAL_TOPICS: TutorialTopic[] = [
           '点击「',
           <span className="inline-flex items-center gap-1"><Icon name="link" size={12} />URL 上传</span>,
           '」粘贴外链图片 URL，系统下载后入库为 source=url 的图片项（不下载到磁盘，仅记录 URL）。适合临时引用云端图床。',
+        ],
+      },
+      {
+        title: '7. NGA 图床直传（返回站内图片 URL）',
+        description: [
+          '先在「设置 → NGA 登录态」完成登录，然后到资源库「图片」页：图片卡片左上角的徽标会区分 ',
+          <b>本地</b>,
+          ' 与 ',
+          <b>URL</b>,
+          ' 图片；勾选若干本地图片后，在独立的「NGA 图床」面板点击「上传并发布」。',
+          '面板中可查看并「更换」作为图床的帖子链接（默认 https://bbs.nga.cn/read.php?tid=48119302）；默认选项为「默认无水印」「默认转 webp」，每张图片之间的等待时间可在 1~30 秒内自定义（默认 3 秒）。',
+          'NGA 的附件只有在帖子发布后才对外可见，因此每次上传完成后都会向该帖子发送一条回复，正文按「以下是上传的图片：」+「图片名称:url」逐行列出这些图片（每行末尾仅换行，不加逗号）。',
+          '随后图库记录会改为形如 ',
+          <code>https://img.nga.cn/attachments/mon_.../xxx.webp</code>,
+          ' 的站内地址，并可在结果弹窗中一键复制全部链接。',
+          '该功能依赖桌面端主进程与 NGA 登录 Cookie；安卓端暂不支持直传，可继续使用本地上传或手动粘贴外链。',
         ],
       },
     ],
@@ -686,7 +716,7 @@ export function TutorialPage({ onBack, onShowAuthor }: TutorialPageProps) {
     <div
       className="an-page text-[var(--text-primary)] min-h-full w-full flex flex-col items-center"
     >
-      <div className="w-full max-w-[1100px] px-6 py-8">
+      <div className="w-full max-w-[1100px] px-4 sm:px-6 py-6 sm:py-8">
         {/* 顶部导航（非 sticky，跟随内容一起滚动） */}
         <div
           className="flex items-center gap-3 mb-6 px-5 py-4"

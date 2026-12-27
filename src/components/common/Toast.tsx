@@ -1,31 +1,34 @@
 import { useEffect, useRef } from 'react';
 import { useToastStore } from '../../store/toastStore';
 
-// 颜色映射
-const typeStyles: Record<string, { bg: string; border: string; textColor: string; icon: string }> = {
+// 颜色映射：按提示类型区分配色 + 图标 + 文案
+const typeStyles: Record<
+  string,
+  { tone: string; soft: string; icon: string; label: string }
+> = {
   success: {
-    bg: 'var(--tone-success-soft)',
-    border: '1px solid var(--tone-success-border)',
-    textColor: 'var(--tone-success)',
+    tone: 'var(--tone-success)',
+    soft: 'var(--tone-success-soft)',
     icon: '✓',
+    label: '成功',
   },
   error: {
-    bg: 'var(--tone-danger-veil)',
-    border: '1px solid var(--tone-danger-border-strong)',
-    textColor: 'var(--tone-danger)',
+    tone: 'var(--tone-danger)',
+    soft: 'var(--tone-danger-veil)',
     icon: '✕',
+    label: '错误',
   },
   warning: {
-    bg: 'var(--tone-warn-veil)',
-    border: '1px solid var(--tone-warn-glow)',
-    textColor: 'var(--tone-warn-ink)',
+    tone: 'var(--tone-warn-ink)',
+    soft: 'var(--tone-warn-veil)',
     icon: '!',
+    label: '注意',
   },
   info: {
-    bg: 'var(--tone-info-veil)',
-    border: '1px solid var(--tone-info-border-strong)',
-    textColor: 'var(--tone-info)',
-    icon: 'ℹ',
+    tone: 'var(--tone-info)',
+    soft: 'var(--tone-info-veil)',
+    icon: 'ⓘ',
+    label: '提示',
   },
 };
 
@@ -72,18 +75,18 @@ function ToastItem({
       onKeyDown={handleKey}
       style={{
         display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        padding: '10px 14px',
-        background: style.bg,
-        border: style.border,
-        borderRadius: 'var(--radius-md)',
-        boxShadow: 'var(--shadow-card)',
+        alignItems: 'flex-start',
+        gap: 9,
+        padding: '9px 12px 9px 11px',
+        background: 'var(--an-card, var(--bg-card))',
+        border: `1.5px solid ${style.tone}`,
+        borderLeft: `4px solid ${style.tone}`,
+        borderRadius: 12,
+        boxShadow: '0 6px 18px rgba(0, 0, 0, 0.18)',
         minWidth: 220,
-        maxWidth: 460,
+        maxWidth: 440,
         animation: 'toastFadeIn 0.2s ease-out',
-        fontSize: 13,
-        backdropFilter: 'blur(8px)',
+        fontSize: 12.5,
       }}
     >
       <span
@@ -91,22 +94,27 @@ function ToastItem({
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
-          width: 20,
-          height: 20,
-          borderRadius: 'var(--radius-toolbar)',
-          background: style.textColor,
-          color: 'var(--text-on-accent)',
-          fontSize: 12,
+          width: 18,
+          height: 18,
+          marginTop: 1,
+          borderRadius: '50%',
+          background: style.soft,
+          color: style.tone,
+          fontSize: 11,
           fontWeight: 700,
           flexShrink: 0,
         }}
+        aria-hidden
       >
         {style.icon}
       </span>
-      <span
-        className="text-[var(--text-primary)] flex-[1] break-words leading-[1.4]"
-      >
-        {message}
+      <span className="flex-[1] min-w-0 flex flex-col gap-[2px]">
+        <span style={{ color: style.tone, fontSize: 10.5, fontWeight: 700, letterSpacing: '0.04em' }}>
+          {style.label}
+        </span>
+        <span className="text-[var(--text-primary)] break-words leading-[1.45]">
+          {message}
+        </span>
       </span>
       {undo && (
         <button
@@ -115,14 +123,14 @@ function ToastItem({
             onHide(id);
           }}
           style={{
-            marginLeft: 6,
-            padding: '4px 10px',
-            border: '1px solid var(--border-color)',
-            borderRadius: 'var(--radius-sm)',
+            marginLeft: 4,
+            padding: '3px 9px',
+            border: '1px solid var(--an-ink-faint, var(--border-color))',
+            borderRadius: 999,
             background: 'transparent',
-            color: style.textColor,
+            color: style.tone,
             cursor: 'pointer',
-            fontSize: 12,
+            fontSize: 11.5,
             fontWeight: 600,
             flexShrink: 0,
           }}
@@ -133,7 +141,7 @@ function ToastItem({
       <button
         onClick={() => onHide(id)}
         aria-label="关闭"
-        className="ml-[2px] p-[2px] border-none bg-transparent text-[var(--text-secondary)] cursor-pointer text-[14px] opacity-[0.6] shrink-0"
+        className="ml-[2px] p-[2px] border-none bg-transparent text-[var(--text-secondary)] cursor-pointer text-[13px] opacity-[0.6] shrink-0"
         onMouseEnter={(e) => {
           (e.currentTarget as HTMLButtonElement).style.opacity = '1';
         }}
@@ -161,7 +169,8 @@ export function ToastContainer() {
         bottom: 20,
         left: '50%',
         transform: 'translateX(-50%)',
-        zIndex: 9999,
+        /* 最高层级：任何弹窗 / 浮层之上，避免被遮挡 */
+        zIndex: 10000,
         display: 'flex',
         flexDirection: 'column',
         gap: 8,

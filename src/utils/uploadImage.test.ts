@@ -32,19 +32,21 @@ vi.mock('@capacitor/filesystem', () => ({
   Filesystem: {
     writeFile: vi.fn().mockRejectedValue(new Error('写入失败')),
   },
-  Directory: { Documents: 'DOCUMENTS' },
+  Directory: { Data: 'DATA', Documents: 'DOCUMENTS' },
 }));
 
-describe('uploadImageFile - Capacitor Filesystem 失败兜底', () => {
+describe('uploadImageFile - Capacitor 写盘失败时返回错误', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('Filesystem.writeFile 失败时回退到 base64 data URL 而非 throw', async () => {
+  it('Filesystem.writeFile 失败时返回 ok:false，不落 base64 data URL', async () => {
     const { uploadImageFile } = await import('./uploadImage');
     const file = new File(['hello'], 'test.png', { type: 'image/png' });
     const result = await uploadImageFile(file);
-    expect(result.ok).toBe(true);
-    expect(result.url).toMatch(/^data:image\/png;base64,/);
+    // 硬约束：正文内容里不存 base64，写盘失败就报错让用户重试
+    expect(result.ok).toBe(false);
+    expect(result.url).toBeUndefined();
+    expect(result.error).toBeTruthy();
   });
 });

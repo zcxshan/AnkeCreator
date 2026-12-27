@@ -16,6 +16,7 @@
     "src/utils/parseLocalUrl.ts",
     "src/utils/syncDiskToDb.ts",
     "src/utils/ngaCrawler.ts",
+    "src/utils/proseMirrorToHtml.ts",
     "src/utils/ngaBBCodeToHtml.ts",
     "src/utils/ngaUrl.ts",
     "src/utils/storyImport.ts"

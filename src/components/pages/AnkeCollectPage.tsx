@@ -96,8 +96,8 @@ export function AnkeCollectPage({ onBack }: AnkeCollectPageProps) {
     clearAuthorid,
   } = useNgaCollectCommon({ mode: 'anke', active: running || ankeRetrying });
 
-  // 非 Electron 桌面端（Web 浏览器 / Capacitor 无 IPC）时，展示不支持提示卡片
-  const isMobileUnsupported = (!isElectron && !isCapacitor) || (isCapacitor && !window.electronAPI?.collectNga);
+  // 安卓端已支持本机抓取（CapacitorHttp 绕过 CORS），仅纯浏览器环境不支持
+  const isMobileUnsupported = !isElectron && !isCapacitor;
 
   /** 保存收集结果（Electron 系统对话框优先，回退 Web 下载） */
   const saveCollectedJson = async (
@@ -385,8 +385,8 @@ export function AnkeCollectPage({ onBack }: AnkeCollectPageProps) {
             >
               <Icon name="bot" size={40} />
             </div>
-            <p className="text-[var(--an-ink)] font-semibold m-0">移动端暂不支持收集安科</p>
-            <p className="text-[var(--an-ink-soft)] text-sm mt-1 m-0">请在桌面端（Electron）使用此功能</p>
+            <p className="text-[var(--an-ink)] font-semibold m-0">当前环境不支持收集安科</p>
+            <p className="text-[var(--an-ink-soft)] text-sm mt-1 m-0">请使用桌面版或安卓 App（浏览器受跨域限制）</p>
           </div>
         </div>
       </div>

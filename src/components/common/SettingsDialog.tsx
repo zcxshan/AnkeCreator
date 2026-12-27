@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useSettingStore, type ImageStoreMode } from '../../store/settingStore';
+import { useSettingStore } from '../../store/settingStore';
 import { useToastStore } from '../../store/toastStore';
 import { isElectron } from '../../utils/platform';
 import { DEFAULT_NGA_URL_CONFIG, DEFAULT_NGA_URL_PREFIX, normalizeNgaUrlPrefix, type NgaUrlPattern, type NgaUrlPrefixItem } from '../../utils/ngaUrl';
@@ -21,10 +21,6 @@ interface SettingsDialogProps {
  * - NGA 登录态：粘贴 Cookie 后可访问登录受限帖子
  */
 export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
-  const mode = useSettingStore((s) => s.imageStoreMode);
-  const setMode = useSettingStore((s) => s.setImageStoreMode);
-  const localUploadEnabled = useSettingStore((s) => s.localUploadEnabled);
-  const setLocalUploadEnabled = useSettingStore((s) => s.setLocalUploadEnabled);
   const ngaCookies = useSettingStore((s) => s.ngaCookies);
   const setNgaCookies = useSettingStore((s) => s.setNgaCookies);
   const clearNgaCookies = useSettingStore((s) => s.clearNgaCookies);
@@ -187,10 +183,6 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
       setCookieDraft(ngaCookies);
     }
   }, [open, ngaCookies]);
-
-  const handleModeChange = (next: ImageStoreMode) => {
-    setMode(next);
-  };
 
   // ===== 数据目录 + 自动快照 =====
   const [dataInfo, setDataInfo] = useState<{
@@ -600,66 +592,6 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
           </div>
         </Section>
 
-        <Section title="图片存储模式">
-          {/* 本地上传总开关（统一控制 4 个上传入口） */}
-          <div className="flex items-center gap-2.5 px-1.5 pt-1 pb-2.5 border-b border-dashed border-[var(--border-color)] mb-2.5">
-            <ToggleSwitch
-              label="启用本地上传"
-              checked={localUploadEnabled}
-              onChange={setLocalUploadEnabled}
-            />
-            <span className={`text-[12px] ${localUploadEnabled ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'}`}>
-              {localUploadEnabled ? '已开启' : '默认关闭'}
-            </span>
-            <span className="text-[12px] text-[var(--text-muted)] ml-auto">
-              控制编辑器/角色/模板页的本地上传
-            </span>
-          </div>
-
-          <RadioRow
-            label="本地保存"
-            description="保存到本地 安装路径/data/images/，通过 local:// 协议访问。无需联网；NGA 导出时自动替换为占位符。需先在上方开启「本地上传」开关。"
-            checked={mode === 'local'}
-            onChange={() => handleModeChange('local')}
-            disabled={!localUploadEnabled}
-          />
-          {mode === 'local' && (
-            <div className="px-1.5 pt-1 pb-2 text-[12px] leading-relaxed text-[var(--text-muted)]">
-              本地模式保存的图片（local:// 协议）在 NGA 论坛
-              <b className="text-[var(--danger)]">无法被识别</b>
-              ，导出时自动替换为占位符
-              <br />
-              远端图床（uguu.se 等）有
-              <b className="text-[var(--danger)]">时限限制</b>
-              ，图片可能在数月/数年后失效
-              <br />
-              推荐：把图片上传到 NGA 后，复制 NGA 的图片 URL 直接粘贴到编辑器
-            </div>
-          )}
-          {/* 重置图片警告标记（用户曾勾「不再提示」时可恢复） */}
-          {mode === 'local' && (
-            <div className="px-1.5 pt-1 pb-2 flex items-center gap-2">
-              <SettingsBtn
-                variant="ghost"
-                onClick={() => {
-                  try {
-                    localStorage.removeItem('anke-creator-image-warning-dismissed');
-                    useToastStore.getState().showToast('已重置图片警告，下次本地上传会重新提示', 'success');
-                  } catch {
-                    useToastStore.getState().showToast('重置失败', 'error');
-                  }
-                }}
-                title="清除 anke-creator-image-warning-dismissed 标记，下次本地上传重新弹警告"
-              >
-                <span className="inline-flex items-center gap-1"><Icon name="refresh" size={13} /> 重置图片警告</span>
-              </SettingsBtn>
-              <span className="text-[12px] text-[var(--text-muted)]">
-                如果之前勾过「不再提示」，点此恢复
-              </span>
-            </div>
-          )}
-        </Section>
-
         {/* 分组：音效 */}
         <Section title="音效">
           <div className="flex items-center gap-2.5 px-1.5 pt-1 pb-2.5 border-b border-dashed border-[var(--border-color)] mb-2.5">
@@ -915,42 +847,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
         {children}
       </div>
     </div>
-  );
-}
-
-function RadioRow({
-  label,
-  description,
-  checked,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  description: string;
-  checked: boolean;
-  onChange: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <label
-      className={`flex items-start gap-2 px-2.5 py-2.5 pl-2 rounded-[var(--radius-sm)] transition-colors ${checked ? 'bg-[var(--accent-bg)] border-l-[3px] border-l-[color:var(--accent)]' : 'bg-transparent border-l-[3px] border-l-transparent'} ${disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'} ${!disabled && !checked ? 'hover:bg-[var(--bg-hover)]' : ''}`}
-    >
-      <input
-        type="radio"
-        checked={checked}
-        onChange={disabled ? undefined : onChange}
-        disabled={disabled}
-        className="mt-0.5 shrink-0"
-      />
-      <div className="flex-1 min-w-0">
-        <div className="text-[13px] font-medium text-[var(--text-primary)]">
-          {label}
-        </div>
-        <div className="text-[12px] text-[var(--text-secondary)] leading-normal mt-0.5">
-          {description}
-        </div>
-      </div>
-    </label>
   );
 }
 

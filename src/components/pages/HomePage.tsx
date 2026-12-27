@@ -4,6 +4,7 @@ import { useDiceHistoryStore } from '../../store/diceHistoryStore';
 import * as db from '../../db/index';
 import { isCapacitor } from '../../utils/platform';
 import { Icon, type IconName } from '../../components/common/Icon';
+import { InlineLoading, SkeletonBlock } from '../../components/common/LoadingState';
 
 interface HomePageProps {
   onOpenStory: (storyId: string) => void;
@@ -222,15 +223,15 @@ export function HomePage({ onOpenStory, onShowWorks, onShowResourceLibrary, onSh
 
   return (
     <div className="an-page">
-      <div className="an-shell" style={{ maxWidth: 1180, padding: '32px 24px 40px' }}>
+      <div className="an-shell" style={{ maxWidth: 1180, padding: isCapacitor ? '16px 14px 32px' : '32px 24px 40px' }}>
         {/* Hero */}
         <section
           style={{
             display: 'grid',
             gridTemplateColumns: isCapacitor ? '1fr' : 'minmax(0, 1.1fr) minmax(0, 0.9fr)',
-            gap: 24,
+            gap: isCapacitor ? 16 : 24,
             alignItems: 'center',
-            marginBottom: 30,
+            marginBottom: isCapacitor ? 20 : 30,
           }}
         >
           <div style={{ minWidth: 0 }}>
@@ -267,7 +268,11 @@ export function HomePage({ onOpenStory, onShowWorks, onShowResourceLibrary, onSh
               <button
                 className="an-btn an-btn--pink"
                 onClick={() => setShowNewStoryModal(true)}
-                style={{ fontSize: 19, minHeight: 48, padding: '12px 28px' }}
+                style={
+                  isCapacitor
+                    ? { fontSize: 15, minHeight: 42, padding: '9px 18px' }
+                    : { fontSize: 19, minHeight: 48, padding: '12px 28px' }
+                }
               >
                 <Icon name="fileText" size={18} /> 新建安科
               </button>
@@ -275,7 +280,11 @@ export function HomePage({ onOpenStory, onShowWorks, onShowResourceLibrary, onSh
                 <button
                   className="an-btn an-btn--sky"
                   onClick={onShowWorks}
-                  style={{ fontSize: 19, minHeight: 48, padding: '12px 28px' }}
+                  style={
+                    isCapacitor
+                      ? { fontSize: 15, minHeight: 42, padding: '9px 18px' }
+                      : { fontSize: 19, minHeight: 48, padding: '12px 28px' }
+                  }
                 >
                   <Icon name="book" size={18} /> 我的安科作品
                 </button>
@@ -312,8 +321,10 @@ export function HomePage({ onOpenStory, onShowWorks, onShowResourceLibrary, onSh
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-              gap: 16,
+              gridTemplateColumns: isCapacitor
+                ? 'repeat(2, minmax(0, 1fr))'
+                : 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
+              gap: isCapacitor ? 10 : 16,
             }}
           >
             {stats.map((stat, index) => {
@@ -323,15 +334,16 @@ export function HomePage({ onOpenStory, onShowWorks, onShowResourceLibrary, onSh
                   key={stat.label}
                   className="an-card an-card--hover"
                   style={{
-                    padding: 20,
-                    transform: index === 1 ? 'rotate(1.2deg)' : index === 2 ? 'rotate(-1.2deg)' : undefined,
+                    padding: isCapacitor ? 13 : 20,
+                    minWidth: 0,
+                    transform: isCapacitor ? undefined : index === 1 ? 'rotate(1.2deg)' : index === 2 ? 'rotate(-1.2deg)' : undefined,
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <span
                       style={{
-                        width: 44,
-                        height: 44,
+                        width: isCapacitor ? 36 : 44,
+                        height: isCapacitor ? 36 : 44,
                         flex: '0 0 auto',
                         borderRadius: 14,
                         border: '3px solid var(--an-ink)',
@@ -349,7 +361,7 @@ export function HomePage({ onOpenStory, onShowWorks, onShowResourceLibrary, onSh
                       <div
                         style={{
                           fontFamily: 'var(--an-font-display)',
-                          fontSize: 30,
+                          fontSize: isCapacitor ? 24 : 30,
                           lineHeight: 1.1,
                           fontVariantNumeric: 'tabular-nums',
                           color: 'var(--an-ink)',
@@ -384,8 +396,10 @@ export function HomePage({ onOpenStory, onShowWorks, onShowResourceLibrary, onSh
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
-                gap: 12,
+                gridTemplateColumns: isCapacitor
+                  ? 'repeat(2, minmax(0, 1fr))'
+                  : 'repeat(auto-fill, minmax(min(100%, 160px), 1fr))',
+                gap: isCapacitor ? 10 : 12,
               }}
             >
               {visibleEntries.map((entry, index) => {
@@ -497,13 +511,28 @@ export function HomePage({ onOpenStory, onShowWorks, onShowResourceLibrary, onSh
             </div>
           ) : recentLoading && recentStories.length === 0 ? (
             <div
-              className="an-card"
               role="status"
               aria-live="polite"
-              style={{ padding: 40, textAlign: 'center', color: 'var(--an-ink-soft)', fontSize: 13 }}
+              aria-label="正在加载最近作品"
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))',
+                gap: isCapacitor ? 10 : 16,
+              }}
             >
-              <Icon name="hourglass" size={28} />
-              <div style={{ marginTop: 8 }}>正在加载最近作品…</div>
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="an-card" style={{ padding: 0, overflow: 'hidden' }}>
+                  <div style={{ height: 8, background: 'var(--an-pink-soft)', borderBottom: '2px solid var(--an-ink-faint)' }} />
+                  <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <SkeletonBlock height={18} width="62%" radius={8} />
+                    <SkeletonBlock height={12} width="92%" radius={6} />
+                    <SkeletonBlock height={12} width="74%" radius={6} />
+                    <div style={{ marginTop: 6 }}>
+                      <InlineLoading label="正在加载最近作品…" />
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           ) : recentStories.length === 0 ? (
             <div className="an-empty">
@@ -525,8 +554,8 @@ export function HomePage({ onOpenStory, onShowWorks, onShowResourceLibrary, onSh
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
-                gap: 16,
+                gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))',
+                gap: isCapacitor ? 10 : 16,
               }}
             >
               {recentStories.map((story, index) => (

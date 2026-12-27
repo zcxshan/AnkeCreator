@@ -13,7 +13,6 @@ import {
   splitPostsIntoSections,
   insertPlaceholderPosts,
   formatPostTime,
-  stripImageBlocks,
   type SectionMode,
   type FormatSettings,
   type ManualFormatConfig,
@@ -21,6 +20,8 @@ import {
   type Section,
   buildManualFormatJson,
 } from './ankeCollect'
+import { saveBase64Image } from './imageStorage'
+import { collectGululuAny } from './mobileCrawler'
 
 // ============================================================
 // 类型定义
@@ -93,9 +94,76 @@ function escapeHtml(s: string): string {
  * - 不调 bbcodeToHtml（内容已是 HTML）
  * - 标题用"第 X 节"（无 @作者，骨碌碌楼层无独立作者）
  */
+/**
+ * 骨碌碌的图片块（data-type="image-block"）还原为普通 <img>：
+ * 与 NGA 收集不同，骨碌碌正文里的图是作品的一部分，收集后应保留。
+ */
+export function unwrapImageBlocks(html: string): string {
+  if (typeof html !== 'string' || !html) return html || '';
+  if (typeof document === 'undefined') return html;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = html;
+  tmp.querySelectorAll('[data-type="image-block"]').forEach((el) => {
+    const img = el.querySelector('img');
+    if (img) el.replaceWith(img);
+    else el.remove();
+  });
+  return tmp.innerHTML;
+}
+
+/**
+ * 收集结果中的图片统一成「URL 形式」：
+ * - http(s) / 协议相对地址：保留（或补全 https:）
+ * - base64 data URL：落盘为本地图片文件，替换成 file:// / local:// URL
+ * - 无法转换的 data URL：直接移除，避免把 base64 写进作品内容
+ * 返回成功转换的图片数量。
+ */
+export async function normalizeCollectedImages(posts: GululuRawPost[]): Promise<number> {
+  if (typeof document === 'undefined') return 0;
+  let converted = 0;
+  for (const post of posts) {
+    if (!post.content || !post.content.includes('<img')) continue;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = post.content;
+    const imgs = Array.from(tmp.querySelectorAll('img'));
+    for (let i = 0; i < imgs.length; i++) {
+      const img = imgs[i];
+      const src = (img.getAttribute('src') || '').trim();
+      if (!src) {
+        img.remove();
+        continue;
+      }
+      if (/^https?:\/\//i.test(src)) continue;
+      if (src.startsWith('//')) {
+        img.setAttribute('src', `https:${src}`);
+        continue;
+      }
+      if (src.startsWith('data:')) {
+        const m = src.match(/^data:([^;]+);base64,(.+)$/i);
+        if (!m) {
+          img.remove();
+          continue;
+        }
+        const url = await saveBase64Image(m[2], m[1], `gululu-${post.floor}-${i + 1}`);
+        if (url) {
+          img.setAttribute('src', url);
+          converted++;
+        } else {
+          img.remove();
+        }
+        continue;
+      }
+      // 其它无法识别的本地路径：直接移除，保证内容里不残留不可达地址
+      img.remove();
+    }
+    post.content = tmp.innerHTML;
+  }
+  return converted;
+}
+
 function buildGululuSectionHtml(posts: GululuRawPost[]): string {
   const blocks = posts.map((p) => {
-    const inner = stripImageBlocks(p.content)
+    const inner = unwrapImageBlocks(p.content)
     const timeStr = formatPostTime(p.time)
     const header = timeStr
       ? `—— 第 ${p.floor} 节 · ${timeStr} ——`
@@ -171,8 +239,8 @@ export async function collectGululuToWorkJson(
     return { ok: false, error: '楼层范围不合法' }
   }
 
-  // 3. 调主进程 IPC
-  const collectRes = await (window as any).electronAPI?.collectGululu?.({
+  // 3. 走平台抓取层（桌面 = 主进程 IPC，安卓 = CapacitorHttp 本机抓取）
+  const collectRes = await collectGululuAny({
     url: opts.url,
     startFloor: opts.startFloor,
     endFloor: opts.endFloor,
@@ -182,7 +250,7 @@ export async function collectGululuToWorkJson(
   })
 
   if (!collectRes || !collectRes.ok) {
-    return { ok: false, error: collectRes?.error || '抓取失败：主进程不可用' }
+    return { ok: false, error: collectRes?.error || '抓取失败：抓取服务不可用' }
   }
 
   let posts: GululuRawPost[] = collectRes.items || []
@@ -212,6 +280,9 @@ export async function collectGululuToWorkJson(
 
   // 7.5 补齐缺失楼层占位
   posts = insertPlaceholderPosts(posts as unknown as RawPost[], opts.startFloor, opts.endFloor) as unknown as GululuRawPost[]
+
+  // 7.6 图片统一为 URL 形式（base64 → 本地图片文件，不把 base64 写进作品）
+  await normalizeCollectedImages(posts)
 
   if (posts.length === 0) {
     return { ok: false, error: '指定范围内无内容' }

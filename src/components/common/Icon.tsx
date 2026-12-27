@@ -1,6 +1,6 @@
 import {
   AlertTriangle, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, Ban, BarChart3,
-  Bot, BookOpen, BookOpenText, Calendar, Camera, Check, ChevronDown, ChevronRight, Clipboard, Clock, Copy, Dices,
+  Bot, BookOpen, BookOpenText, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clipboard, Clock, Copy, Dices,
   Download, Eye, FerrisWheel, FileText, FolderOpen, Gamepad2, Globe, Hash, Home, Hourglass,
   Image, Inbox, Info, Laptop, LayoutGrid, Lightbulb, Link2, MapPin, Menu, MessageSquare, Monitor,
   Moon, Music, Package, Palette, PartyPopper, Pause, PenLine, Play, Plus, Quote, Rocket, RotateCcw, Save,
@@ -27,6 +27,7 @@ const MAP = {
   calendar: Calendar, // 📅
   check: Check,
   chevronDown: ChevronDown,
+  chevronLeft: ChevronLeft,
   chevronRight: ChevronRight,
   clipboard: Clipboard, // 📋
   clock: Clock,

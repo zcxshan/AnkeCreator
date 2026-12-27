@@ -7,7 +7,7 @@ interface AuthorInfoProps {
 export function AuthorInfo({ onClose }: AuthorInfoProps) {
   return (
     <div
-      className="fixed inset-0 z-[9000] flex items-center justify-center p-6"
+      className="fixed inset-0 z-[9000] flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
       style={{
         background: 'rgba(64, 50, 92, 0.42)',
         backdropFilter: 'blur(3px)',
@@ -15,13 +15,17 @@ export function AuthorInfo({ onClose }: AuthorInfoProps) {
       onClick={onClose}
     >
       <div
-        className="an-card w-[500px] max-w-full flex flex-col overflow-hidden"
-        style={{ borderRadius: 'var(--an-radius-lg)', boxShadow: 'var(--an-shadow-pop-lg), var(--an-shadow-soft)' }}
+        className="an-card w-[500px] max-w-full flex flex-col overflow-hidden my-auto"
+        style={{
+          borderRadius: 'var(--an-radius-lg)',
+          boxShadow: 'var(--an-shadow-pop-lg), var(--an-shadow-soft)',
+          maxHeight: '100%',
+        }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* 头部 */}
         <div
-          className="px-4 py-3 flex items-center justify-between"
+          className="px-4 py-3 shrink-0 flex items-center justify-between"
           style={{ background: 'var(--an-pink-soft)', borderBottom: 'var(--an-line)' }}
         >
           <div
@@ -46,8 +50,8 @@ export function AuthorInfo({ onClose }: AuthorInfoProps) {
           </button>
         </div>
 
-        {/* 内容区 */}
-        <div className="p-6">
+        {/* 内容区：小窗口下内部滚动，头尾固定 */}
+        <div className="p-4 sm:p-6 flex-1 min-h-0 overflow-y-auto an-scroll-y">
           <div className="flex flex-col items-center gap-4">
             {/* 头像 */}
             <div
@@ -126,7 +130,7 @@ export function AuthorInfo({ onClose }: AuthorInfoProps) {
 
         {/* 底部 */}
         <div
-          className="px-4 py-3 flex items-center justify-end"
+          className="px-4 py-3 shrink-0 flex items-center justify-end"
           style={{ background: 'var(--an-paper-2)', borderTop: 'var(--an-line)' }}
         >
           <button type="button" onClick={onClose} className="an-btn an-btn--mint an-btn--sm">

@@ -50,7 +50,7 @@ export function UploadProgressDialog({
       open={open}
       onClose={onClose}
       labelledBy="upload-progress-dialog-title"
-      contentClassName="w-[90vw] max-w-[480px] min-w-[380px] max-h-[70vh] flex flex-col px-6 pt-5 pb-4"
+      contentClassName="w-[90vw] max-w-[480px] min-w-0 sm:min-w-[380px] max-h-[70vh] flex flex-col px-4 sm:px-6 pt-5 pb-4"
     >
       {/* 标题 */}
       <div className="flex items-center justify-between mb-1">

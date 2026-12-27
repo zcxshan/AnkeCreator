@@ -18,6 +18,7 @@ import { getDataDir } from './paths'
 import { getStoryDir, assertSafeStoryId } from './data-core/storyPaths'
 import { writeJsonAtomic, readJsonWithBak } from './data-core/atomicJson'
 import { buildReplyBody, extractThreadIdentity, interpretReplyResponse } from './data-core/ngaReply'
+import { buildNgaImageUrl, extractNgaAuthToken, parseNgaAttachmentResponse, parseNgaJsonAttachmentResponse } from './data-core/ngaUpload'
 
 const NGA_LOGIN_PARTITION = 'persist:nga-login'
 const NGA_LOGIN_URL = 'https://bbs.nga.cn/'
@@ -36,6 +37,20 @@ export interface NgaLoginResult {
 export interface NgaReplyResult {
   ok: boolean
   pid?: string
+  error?: string
+}
+
+export interface NgaUploadImageResult {
+  ok: boolean
+  /** NGA 站内图片地址（https://img.nga.cn/attachments/mon_...）
+   *  注意：只有随帖子发布后该地址才可访问 */
+  url?: string
+  /** 附件标识（aid~xxx），发帖时必须随 attachments 字段提交 */
+  attachment?: string
+  /** 附件校验码（32 位十六进制） */
+  checkCode?: string
+  /** 站内图片路径 mon_YYYYMM/DD/xxx.jpg */
+  imagePath?: string
   error?: string
 }
 
@@ -85,6 +100,14 @@ async function readResponseText(res: Response): Promise<string> {
 function storyNgaPath(storyId: string): string {
   return path.join(getStoryDir(getDataDir(), assertSafeStoryId(storyId)), 'nga.json')
 }
+
+// ------------------------------------------------------------
+// NGA 站内图片上传（附件直传）
+// 解析与 URL 拼接逻辑在 ./data-core/ngaUpload.ts（纯函数，可单测）
+// ------------------------------------------------------------
+const NGA_IMAGE_HOSTS = ['https://img8.nga.cn', 'https://img.nga.cn']
+/** 默认上传到安科版（tid=48119302 所在版块） */
+const DEFAULT_UPLOAD_FID = '784'
 
 /** 打开内嵌 NGA 登录窗口，等待 ngaPassportUid/Cid 出现 */
 async function loginWithWindow(parent: BrowserWindow | null): Promise<NgaLoginResult> {
@@ -159,7 +182,15 @@ export function registerNgaSessionIpc(): void {
     'nga:reply',
     async (
       _event,
-      payload: { baseUrl?: string; tid: string; fid?: string; content: string; cookie?: string },
+      payload: {
+        baseUrl?: string
+        tid: string
+        fid?: string
+        content: string
+        cookie?: string
+        /** 已上传附件：随回复一起提交后图片才可访问 */
+        attachments?: Array<{ attachment: string; checkCode: string }>
+      },
     ): Promise<NgaReplyResult> => {
       const baseUrl = normalizeBaseUrl(payload?.baseUrl)
       if (!baseUrl) return { ok: false, error: '仅支持向 NGA 官方域名发送' }
@@ -200,16 +231,170 @@ export function registerNgaSessionIpc(): void {
             tid: payload.tid,
             fid,
             content: payload.content,
+            attachments: payload.attachments,
           }),
         })
         const postHtml = await readResponseText(postRes)
-        return interpretReplyResponse(
+        const result = interpretReplyResponse(
           postRes.status,
           postHtml,
           postRes.headers.get('location') ?? undefined,
         )
+        // 诊断日志：回帖失败时记录状态与响应片段（不含 Cookie）
+        if (!result.ok) {
+          try {
+            fs.appendFileSync(
+              path.join(getDataDir(), 'nga-upload-debug.log'),
+              `[${new Date().toISOString()}] reply status=${postRes.status} attachments=${payload.attachments?.length ?? 0} error=${result.error ?? ''}\n` +
+                `---response---\n${postHtml.slice(0, 3000)}\n---\n`,
+            )
+          } catch {
+            // 日志失败不影响返回
+          }
+        }
+        return result
       } catch (e) {
         return { ok: false, error: `发送失败：${(e as Error).message}` }
+      }
+    },
+  )
+
+  // 上传本地图片到 NGA 站内图床，返回可用的图片 URL
+  ipcMain.handle(
+    'nga:uploadImage',
+    async (
+      _event,
+      payload: {
+        cookie?: string
+        fid?: string
+        /** 目标主题 tid；提供时从回复页获取 auth（与最终发帖动作一致） */
+        tid?: string
+        fileName?: string
+        mimeType?: string
+        buffer?: string
+        /** 是否加水印；默认无水印 */
+        watermark?: boolean
+      },
+    ): Promise<NgaUploadImageResult> => {
+      if (!payload?.cookie?.trim()) return { ok: false, error: '未登录 NGA，请先登录后再上传' }
+      if (!payload?.buffer) return { ok: false, error: '缺少图片数据' }
+
+      const cookie = payload.cookie.trim()
+      let fid = (payload.fid || DEFAULT_UPLOAD_FID).trim()
+      const tid = payload.tid?.trim()
+      const fileName = payload.fileName?.trim() || `image_${Date.now()}.png`
+      const mimeType = payload.mimeType?.trim() || 'image/png'
+      const baseUrl = DEFAULT_BASE_URL
+
+      try {
+        // 1) 取 auth 凭证：回帖上传必须用「回复页」的 auth（与页面内粘贴上传一致），
+        //    拿不到再退回发帖页（对应「新建主题」上传）
+        let auth = ''
+        if (tid) {
+          try {
+            const replyRes = await fetch(
+              `${baseUrl}/post.php?action=reply&tid=${encodeURIComponent(tid)}&fid=${encodeURIComponent(fid)}`,
+              { headers: buildHeaders(baseUrl, cookie) },
+            )
+            const replyHtml = await readResponseText(replyRes)
+            if (/需要登录|请先登录|您需要登录/.test(replyHtml)) {
+              return { ok: false, error: 'NGA 登录态已失效，请重新登录后再试' }
+            }
+            const identity = extractThreadIdentity(replyHtml)
+            if (identity.fid) fid = identity.fid
+            // 优先用完整的大写/符号混合 auth，identity.auth 只兜底（其正则不含 - _ 等字符）
+            auth = extractNgaAuthToken(replyHtml) || identity.auth || ''
+          } catch {
+            // 忽略，继续退回发帖页
+          }
+        }
+        if (!auth) {
+          const pageRes = await fetch(
+            `${baseUrl}/post.php?action=new&fid=${encodeURIComponent(fid)}`,
+            { headers: buildHeaders(baseUrl, cookie) },
+          )
+          const pageHtml = await readResponseText(pageRes)
+          if (/需要登录|请先登录|您需要登录/.test(pageHtml)) {
+            return { ok: false, error: 'NGA 登录态已失效，请重新登录后再试' }
+          }
+          auth = extractNgaAuthToken(pageHtml) || ''
+        }
+        if (!auth) {
+          return { ok: false, error: '无法获取 NGA 上传凭证（auth），请确认已登录且对应版块可访问' }
+        }
+
+        // 2) 上传附件（主图床不可用时自动换备用域名重试一次）
+        const bytes = new Uint8Array(Buffer.from(payload.buffer, 'base64'))
+        let lastError = ''
+        for (const host of NGA_IMAGE_HOSTS) {
+          const form = new FormData()
+          form.append('v2', '1')
+          form.append('func', 'upload')
+          form.append('fid', fid)
+          form.append('auth', auth)
+          form.append('attachment_file1_dscp', '')
+          // 与网页版一致：文件名按 URL 编码后提交
+          form.append('attachment_file1_url_utf8_name', encodeURIComponent(fileName))
+          form.append('origin_domain', 'bbs.nga.cn')
+          // 自动缩图（NGA 限制 4M，不压缩容易上传失败）
+          form.append('attachment_file1_auto_size', '')
+          // 水印位置：空 = 无水印；默认右下（NGA 最终仍会遵循账号上传设置）
+          form.append('attachment_file1_watermark', payload.watermark ? 'br' : '')
+          form.append('attachment_file1_img', '1')
+          // 回复页上传会带缩略图参数，缺失时服务端可能不登记附件缩略信息
+          form.append('attachment_file1_thumb', '1')
+          form.append('noprefix', '')
+          form.append('attachment_file1', new Blob([bytes], { type: mimeType }), fileName)
+
+          const uploadRes = await fetch(`${host}/attach.php?__lib=upload&__act=attach&lite=js`, {
+            method: 'POST',
+            headers: {
+              'User-Agent': USER_AGENT,
+              Accept: '*/*',
+              Referer: tid
+                ? `${baseUrl}/post.php?action=reply&tid=${encodeURIComponent(tid)}&fid=${encodeURIComponent(fid)}`
+                : `${baseUrl}/post.php?action=new&fid=${encodeURIComponent(fid)}`,
+              Origin: baseUrl,
+              Cookie: cookie,
+            },
+            body: form,
+          })
+          const text = await readResponseText(uploadRes)
+          // lite=js 下返回 JS 对象（attachments / attachments_check / url 字段最完整），旧格式再兜底
+          const jsonInfo = parseNgaJsonAttachmentResponse(text)
+          const info = jsonInfo ?? parseNgaAttachmentResponse(text)
+          // 诊断日志：记录解析结果（不包含 Cookie）
+          try {
+            const logLine =
+              `[${new Date().toISOString()}] status=${uploadRes.status} parse=${info ? 'ok' : 'fail'}` +
+              `${jsonInfo ? '(json)' : ''} host=${host}\n` +
+              `attachment=${info?.attachment ?? ''} check=${info?.checkCode ?? ''} path=${info?.imagePath ?? ''}\n` +
+              (info ? '' : `---response---\n${text.slice(0, 3000)}\n`) +
+              '---\n'
+            fs.appendFileSync(path.join(getDataDir(), 'nga-upload-debug.log'), logLine)
+          } catch {
+            // 日志失败不影响上传
+          }
+          if (uploadRes.ok && info) {
+            return {
+              ok: true,
+              url: buildNgaImageUrl(info.imagePath),
+              attachment: info.attachment,
+              checkCode: info.checkCode,
+              imagePath: info.imagePath,
+            }
+          }
+          lastError = uploadRes.ok
+            ? '未能解析 NGA 附件响应（缺少附件标识或校验码）'
+            : `NGA 返回 HTTP ${uploadRes.status}`
+          if (uploadRes.ok) {
+            // 留下响应片段便于排查接口变更
+            console.warn('[nga:uploadImage] 响应无法解析：', text.slice(0, 500))
+          }
+        }
+        return { ok: false, error: lastError || 'NGA 图片上传失败' }
+      } catch (e) {
+        return { ok: false, error: `NGA 图片上传失败：${(e as Error).message}` }
       }
     },
   )

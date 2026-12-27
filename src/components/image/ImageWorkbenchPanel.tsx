@@ -8,13 +8,16 @@
 // ============================================================
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ImageLibraryItem } from '../../types';
+import type { ImageLibraryFolder, ImageLibraryItem } from '../../types';
 import {
   addImageLibraryItem,
+  listAllImageLibraryFolders,
   listAllImageLibraryItems,
   updateImageLibraryItem,
 } from '../../db/imageLibrary';
+import { fuzzyScoreName } from '../../utils/nameSearch';
 import { resolveImageSrc } from '../../utils/imageSrc';
+import { saveBase64Image } from '../../utils/imageStorage';
 import { stripImageFilenameExtension } from '../../utils/imageFilename';
 import {
   blobToBase64,
@@ -33,6 +36,8 @@ import {
 } from '../../utils/imageProcess';
 import { useToastStore } from '../../store/toastStore';
 import { Icon } from '../common/Icon';
+import { InlineLoading } from '../common/LoadingState';
+import { useMarqueeSelection, MarqueeOverlay } from '../common/useMarqueeSelection';
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -42,13 +47,37 @@ function isElectronSaveAvailable(): boolean {
   return typeof window !== 'undefined' && !!window.electronAPI?.saveImageLocal;
 }
 
+function buildFolderPathMap(folders: ImageLibraryFolder[]): Map<string, string> {
+  const byId = new Map(folders.map((f) => [f.id, f]));
+  const cache = new Map<string, string>();
+  const visit = (id: string | null | undefined, seen: Set<string>): string => {
+    if (!id) return '';
+    if (cache.has(id)) return cache.get(id)!;
+    const folder = byId.get(id);
+    if (!folder) return '';
+    if (seen.has(id)) return folder.name;
+    seen.add(id);
+    const parentPath = folder.parentId ? visit(folder.parentId, seen) : '';
+    const full = parentPath ? `${parentPath} / ${folder.name}` : folder.name;
+    cache.set(id, full);
+    return full;
+  };
+  for (const f of folders) visit(f.id, new Set());
+  return cache;
+}
+
 export function ImageWorkbenchPanel() {
   const showToast = useToastStore((s) => s.showToast);
 
   const [items, setItems] = useState<ImageLibraryItem[]>([]);
+  const [folders, setFolders] = useState<ImageLibraryFolder[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [stitchIds, setStitchIds] = useState<string[]>([]);
   const [resolvedSrc, setResolvedSrc] = useState('');
+  // Base64 转换：粘贴 base64 文本 → 生成本地图片文件
+  const [base64Input, setBase64Input] = useState('');
   const [sourceImage, setSourceImage] = useState<HTMLImageElement | null>(null);
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
 
@@ -91,13 +120,60 @@ export function ImageWorkbenchPanel() {
 
   const refresh = useCallback(async () => {
     try {
-      const all = await listAllImageLibraryItems();
+      const [all, folderList] = await Promise.all([
+        listAllImageLibraryItems(),
+        listAllImageLibraryFolders(),
+      ]);
       setItems(all);
+      setFolders(folderList);
       setSelectedId((prev) => (prev && all.some((it) => it.id === prev) ? prev : all[0]?.id ?? null));
     } catch (e) {
       setError((e as Error).message || '加载图片库失败');
     }
   }, []);
+
+  const folderPathMap = useMemo(() => buildFolderPathMap(folders), [folders]);
+  const getFolderPath = (folderId?: string | null): string => {
+    if (!folderId) return '根目录';
+    return folderPathMap.get(folderId) || '根目录';
+  };
+
+  const filteredItems = useMemo(() => {
+    const kw = searchQuery.trim();
+    if (!kw) return items;
+    return items
+      .map((it) => ({ it, score: fuzzyScoreName(it.filename || '', kw) }))
+      .filter((x) => x.score >= 0)
+      .sort((a, b) => b.score - a.score || a.it.filename.localeCompare(b.it.filename))
+      .map((x) => x.it);
+  }, [items, searchQuery]);
+
+  const groupedItems = useMemo(() => {
+    const map = new Map<string, ImageLibraryItem[]>();
+    for (const item of filteredItems) {
+      const path = getFolderPath(item.folderId);
+      if (!map.has(path)) map.set(path, []);
+      map.get(path)!.push(item);
+    }
+    return Array.from(map.entries())
+      .sort(([a], [b]) => {
+        if (a === '根目录' && b !== '根目录') return -1;
+        if (b === '根目录' && a !== '根目录') return 1;
+        return a.localeCompare(b, 'zh-CN');
+      })
+      .map(([folderPath, groupItems]) => ({ folderPath, items: groupItems }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredItems, folderPathMap]);
+
+  const searching = searchQuery.trim().length > 0;
+
+  const { rect: marqueeRect, containerRef: stitchListRef } = useMarqueeSelection<HTMLDivElement>({
+    enabled: groupedItems.length > 0,
+    allowFromItem: true,
+    onMarquee: (ids, additive) => {
+      setStitchIds((prev) => (additive ? [...new Set([...prev, ...ids])] : ids));
+    },
+  });
 
   useEffect(() => {
     void refresh();
@@ -391,7 +467,8 @@ export function ImageWorkbenchPanel() {
   };
 
   return (
-    <div className="h-full w-full overflow-y-auto p-4 text-[var(--an-ink)]">
+    <div className="h-full min-h-0 w-full overflow-y-auto an-scroll-y p-3 sm:p-4 text-[var(--an-ink)]">
+      <MarqueeOverlay rect={marqueeRect} />
       {error && (
         <div
           role="alert"
@@ -409,58 +486,121 @@ export function ImageWorkbenchPanel() {
           style={{ background: 'var(--an-card)', border: '2px solid var(--an-ink)', borderRadius: 'var(--an-radius-sm)' }}
         >
           <div className="text-[13px] font-bold" style={{ fontFamily: 'var(--an-font-display)' }}>
-            图片（{items.length}）
+            图片（{filteredItems.length}{searching ? ` / ${items.length}` : ''}）
           </div>
           <div className="text-[11px] text-[var(--an-ink-faint)] leading-snug">
-            点击选中后处理；勾选多张可横向/纵向拼接。
+            点击选中后处理；按住拖动框选或勾选多张可横向/纵向拼接。
+          </div>
+          <div
+            className="flex items-center gap-1.5 px-2 py-1"
+            style={{ background: 'var(--an-paper)', border: '1.5px solid var(--an-ink)', borderRadius: 'var(--an-radius-sm)' }}
+          >
+            <Icon name="search" size={13} />
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="按名称搜索图片"
+              className="flex-1 min-w-0 bg-transparent text-[12px] outline-none text-[var(--an-ink)]"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="text-[var(--an-ink-soft)] text-[12px] shrink-0"
+                aria-label="清空搜索"
+              >
+                ✕
+              </button>
+            )}
           </div>
           {items.length === 0 && (
             <div className="text-[12px] text-[var(--an-ink-faint)] py-4 text-center">
               图片库是空的，先到「图片」页上传素材。
             </div>
           )}
-          {items.map((item) => {
-            const active = item.id === selectedId;
+          {items.length > 0 && filteredItems.length === 0 && (
+            <div className="text-[12px] text-[var(--an-ink-faint)] py-4 text-center">
+              没有匹配的图片
+            </div>
+          )}
+          <div ref={stitchListRef} className="space-y-2">
+          {groupedItems.map((group) => {
+            const collapsed = !searching && !!collapsedGroups[group.folderPath];
             return (
-              <div
-                key={item.id}
-                className="flex items-center gap-2 p-1.5 cursor-pointer"
-                style={{
-                  background: active ? 'var(--an-pink-soft)' : 'transparent',
-                  border: `2px solid ${active ? 'var(--an-ink)' : 'transparent'}`,
-                  borderRadius: 'var(--an-radius-sm)',
-                }}
-                onClick={() => setSelectedId(item.id)}
-              >
-                <input
-                  type="checkbox"
-                  aria-label={`选择 ${item.filename} 用于拼接`}
-                  checked={stitchIds.includes(item.id)}
-                  onClick={(e) => e.stopPropagation()}
-                  onChange={() => toggleStitch(item.id)}
-                  className="accent-[var(--an-pink)] shrink-0"
-                />
-                <img
-                  src={item.url}
-                  alt={item.filename}
-                  loading="lazy"
-                  className="w-9 h-9 object-cover shrink-0"
-                  style={{ border: '1px solid var(--an-ink-faint)', borderRadius: 6 }}
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).style.visibility = 'hidden';
+              <div key={group.folderPath} className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCollapsedGroups((prev) => ({
+                      ...prev,
+                      [group.folderPath]: !prev[group.folderPath],
+                    }))
+                  }
+                  className="w-full flex items-center gap-1.5 px-1.5 py-1 text-left text-[11.5px] font-semibold"
+                  style={{
+                    background: 'var(--an-sky-soft)',
+                    color: 'var(--an-ink)',
+                    border: '1.5px solid var(--an-ink)',
+                    borderRadius: 8,
                   }}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="text-[12px] truncate font-semibold" title={item.filename}>
-                    {item.filename}
-                  </div>
-                  <div className="text-[10px] text-[var(--an-ink-faint)]">
-                    {item.source === 'local' ? '本地' : 'URL'}
-                  </div>
-                </div>
+                  title={`文件夹：${group.folderPath}`}
+                >
+                  <Icon name={collapsed ? 'chevronRight' : 'chevronDown'} size={12} />
+                  <Icon name="folder" size={12} />
+                  <span className="truncate flex-1">{group.folderPath}</span>
+                  <span className="font-normal text-[var(--an-ink-soft)] shrink-0">
+                    {group.items.length} 张
+                  </span>
+                </button>
+                {!collapsed &&
+                  group.items.map((item) => {
+                    const active = item.id === selectedId;
+                    return (
+                      <div
+                        key={item.id}
+                        data-marquee-item="1"
+                        data-marquee-id={item.id}
+                        className="flex items-center gap-2 p-1.5 cursor-pointer select-none"
+                        style={{
+                          background: active ? 'var(--an-pink-soft)' : 'transparent',
+                          border: `2px solid ${active ? 'var(--an-ink)' : 'transparent'}`,
+                          borderRadius: 'var(--an-radius-sm)',
+                        }}
+                        onClick={() => setSelectedId(item.id)}
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label={`选择 ${item.filename} 用于拼接`}
+                          checked={stitchIds.includes(item.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => toggleStitch(item.id)}
+                          className="accent-[var(--an-pink)] shrink-0"
+                        />
+                        <img
+                          src={item.url}
+                          alt={item.filename}
+                          loading="lazy"
+                          draggable={false}
+                          className="w-9 h-9 object-cover shrink-0"
+                          style={{ border: '1px solid var(--an-ink-faint)', borderRadius: 6 }}
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).style.visibility = 'hidden';
+                          }}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[12px] truncate font-semibold" title={item.filename}>
+                            {item.filename}
+                          </div>
+                          <div className="text-[10px] text-[var(--an-ink-faint)]">
+                            {item.source === 'local' ? '本地' : 'URL'}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
               </div>
             );
           })}
+          </div>
         </div>
 
         {/* 右：预览 + 操作 */}
@@ -483,7 +623,7 @@ export function ImageWorkbenchPanel() {
               style={{ background: 'var(--an-paper-2)', borderRadius: 'var(--an-radius-sm)' }}
             >
               {loading ? (
-                <span className="text-[12px] text-[var(--an-ink-faint)]">加载中…</span>
+                <InlineLoading label="正在处理图片…" />
               ) : sourceImage ? (
                 <canvas ref={previewRef} className="max-w-full max-h-[320px] object-contain" />
               ) : (
@@ -636,6 +776,83 @@ export function ImageWorkbenchPanel() {
               >
                 重置方向
               </button>
+            </div>
+          </section>
+
+          {/* Base64 转换 */}
+          <section className="p-3 space-y-2" style={sectionStyle}>
+            <SectionTitle icon="hash" title="Base64 转换" />
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                className="an-btn an-btn--sm an-btn--ghost"
+                disabled={!selected}
+                onClick={async () => {
+                  if (!selected) return;
+                  try {
+                    let src = resolvedSrc;
+                    if (!src) src = (await resolveImageSrc(selected.url))?.src || '';
+                    if (!src) throw new Error('图片读取失败');
+                    if (!src.startsWith('data:')) {
+                      // 非 data URL：用 canvas 重新编码为 PNG base64
+                      const img = await loadImageElement(src);
+                      const canvas = document.createElement('canvas');
+                      canvas.width = img.naturalWidth || img.width;
+                      canvas.height = img.naturalHeight || img.height;
+                      const ctx = canvas.getContext('2d');
+                      if (!ctx) throw new Error('无法创建画布');
+                      ctx.drawImage(img, 0, 0);
+                      src = canvas.toDataURL('image/png');
+                    }
+                    await navigator.clipboard.writeText(src);
+                    showToast(
+                      `已复制 Base64（约 ${Math.round(src.length / 1024)} KB），可直接粘贴到网页或其它工具`,
+                      'success',
+                    );
+                  } catch (e) {
+                    showToast(`复制 Base64 失败：${(e as Error).message || '未知错误'}`, 'error');
+                  }
+                }}
+              >
+                <Icon name="copy" size={12} /> 复制为 Base64
+              </button>
+              <span className="text-[11px] text-[var(--an-ink-faint)]">
+                把选中图片转成 data URL 文本，方便贴到别处
+              </span>
+            </div>
+            <textarea
+              value={base64Input}
+              onChange={(e) => setBase64Input(e.target.value)}
+              placeholder="粘贴 base64 或 data:image/... 文本，点击下方按钮生成图片"
+              className="w-full h-[64px] px-2 py-1.5 text-[11px] font-mono rounded-md outline-none"
+              style={inputStyle}
+            />
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                className="an-btn an-btn--sm an-btn--pink"
+                disabled={!base64Input.trim()}
+                onClick={async () => {
+                  const raw = base64Input.trim();
+                  const m = raw.match(/^data:([^;]+);base64,(.+)$/i);
+                  const mime = m ? m[1] : 'image/png';
+                  const base64 = m ? m[2] : raw.replace(/\s+/g, '');
+                  try {
+                    const url = await saveBase64Image(base64, mime, `base64-${Date.now()}`);
+                    if (!url) throw new Error('保存失败，请确认是有效的图片 base64');
+                    setBase64Input('');
+                    await refresh();
+                    showToast('已从 Base64 生成图片并加入资源库', 'success');
+                  } catch (e) {
+                    showToast(`Base64 转换失败：${(e as Error).message || '未知错误'}`, 'error');
+                  }
+                }}
+              >
+                <Icon name="download" size={12} /> 生成图片
+              </button>
+              {base64Input.trim() && (
+                <span className="text-[11px] text-[var(--an-ink-faint)]">
+                  约 {Math.round(base64Input.trim().length / 1024)} KB
+                </span>
+              )}
             </div>
           </section>
 

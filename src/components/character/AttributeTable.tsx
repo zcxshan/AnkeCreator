@@ -114,44 +114,51 @@ export function AttributeTable({ attributes, onChange }: AttributeTableProps) {
   };
 
   return (
-    <div className="rounded border border-[var(--border-color)] bg-[var(--bg-card)] overflow-hidden">
+    <div
+      className="overflow-hidden"
+      style={{ background: 'var(--an-card)', border: '1px solid var(--an-ink-faint)', borderRadius: 12 }}
+    >
       {/* 表头（3 列：属性名 | 值 | 操作） */}
-      <div className="grid grid-cols-[1.2fr_1fr_60px] gap-2 px-3 py-2 text-xs text-[var(--text-secondary)] bg-[var(--bg-sidebar)] border-b border-[var(--border-color)] uppercase tracking-wide">
+      <div
+        className="grid grid-cols-[1.2fr_1fr_56px] gap-2 px-3 py-1.5 text-[10.5px] font-semibold tracking-wide"
+        style={{ color: 'var(--an-ink-soft)', background: 'var(--an-paper)', borderBottom: '1px solid var(--an-ink-faint)' }}
+      >
         <div>属性名</div>
         <div>值</div>
         <div className="text-center">操作</div>
       </div>
 
       {/* 行 */}
-      <div className="divide-y divide-[var(--border-color)]">
+      <div>
         {rows.length === 0 && (
-          <div className="px-3 py-4 text-xs text-[var(--text-secondary)] italic text-center">
-            暂无属性，点击下方"添加属性"按钮新增
+          <div className="px-3 py-4 text-[11px] italic text-center" style={{ color: 'var(--an-ink-soft)' }}>
+            暂无属性，点下方「+ 添加属性」或「批量添加」
           </div>
         )}
 
-        {rows.map((r) => (
+        {rows.map((r, i) => (
           <div
             key={r.id}
-            className="grid grid-cols-[1.2fr_1fr_60px] gap-2 px-3 py-1.5 items-center text-sm"
+            className="grid grid-cols-[1.2fr_1fr_56px] gap-2 px-3 py-[5px] items-center"
+            style={{ borderTop: i === 0 ? 'none' : '1px solid var(--an-paper-2)' }}
           >
             <input
               value={r.name}
               onChange={(e) => updateRow(r.id, { name: e.target.value })}
               placeholder="属性名，如 好感度 / HP"
-              className="bg-[var(--bg-input)] border border-[var(--border-color)] focus:border-[var(--accent)] rounded px-2 py-1 outline-none text-[var(--text-primary)] text-xs"
+              className="an-input !py-[3px] !text-[11.5px]"
             />
             <input
               value={r.value}
               type="text"
               onChange={(e) => updateRow(r.id, { value: e.target.value })}
               placeholder="值"
-              className="bg-[var(--bg-input)] border border-[var(--border-color)] focus:border-[var(--accent)] rounded px-2 py-1 outline-none text-[var(--text-primary)] text-xs"
+              className="an-input !py-[3px] !text-[11.5px]"
             />
             <div className="text-center">
               <button aria-label="删除此属性"
                 onClick={() => deleteRow(r.id)}
-                className="text-[var(--text-secondary)] hover:text-[var(--danger)] text-xs"
+                className="text-[var(--danger)] opacity-70 hover:opacity-100"
                 title="删除此属性"
               >
                 <Icon name="trash" size={12} />
@@ -162,11 +169,11 @@ export function AttributeTable({ attributes, onChange }: AttributeTableProps) {
       </div>
 
       {/* 底部添加按钮 */}
-      <div className="px-3 py-2 border-t border-[var(--border-color)] bg-[var(--bg-sidebar)]">
-        <button
-          onClick={addRow}
-          className="text-xs bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--text-on-accent)] px-2 py-1 rounded"
-        >
+      <div
+        className="px-3 py-1.5"
+        style={{ background: 'var(--an-paper)', borderTop: '1px solid var(--an-ink-faint)' }}
+      >
+        <button onClick={addRow} className="an-chip">
           + 添加属性
         </button>
       </div>

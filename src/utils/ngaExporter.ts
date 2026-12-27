@@ -47,6 +47,28 @@ function diceTextStyleToBBCode(text: string, style: DiceTextStyle | undefined): 
   return result;
 }
 
+/** 选项前面的骰点标签：优先使用 displayValue，旧数据无该字段时用 values 压缩生成 */
+function formatOptionPointLabel(opt: {
+  displayValue?: string;
+  values?: number[];
+}): string {
+  const dv = String(opt.displayValue ?? '').trim();
+  if (dv) return dv;
+  const vals = [...new Set(opt.values ?? [])].sort((a, b) => a - b);
+  if (vals.length === 0) return '';
+  const parts: string[] = [];
+  let i = 0;
+  while (i < vals.length) {
+    let j = i;
+    while (j + 1 < vals.length && vals[j + 1] === vals[j] + 1) j += 1;
+    if (j === i) parts.push(String(vals[i]));
+    else if (j === i + 1) parts.push(`${vals[i]},${vals[j]}`);
+    else parts.push(`${vals[i]}-${vals[j]}`);
+    i = j + 1;
+  }
+  return parts.join(',');
+}
+
 /** 单个骰子 → NGA BBCode 折叠/引用块。
  *  - 数值骰子：始终 [b]标题ROLL 1dN=…[/b]
  *  - 选项骰子：
@@ -86,19 +108,22 @@ export function renderDiceBlock(
       const hi = Math.max(...opt.values);
       const isHit =
         markHit && last && last.total >= lo && last.total <= hi;
+      // 选项文本包含每个选项前面的骰点，例如「1. 去学校」
+      const pointLabel = formatOptionPointLabel(opt);
+      const optionText = pointLabel ? `${pointLabel}. ${opt.content}` : opt.content;
       if (isHit) {
         // 命中选项：有 style 时应用 selectedOption（合并默认 bold:true），否则默认 [b]
         lines.push(
           style?.selectedOption
-            ? diceTextStyleToBBCode(opt.content, { bold: true, ...style.selectedOption })
-            : `[b]${opt.content}[/b]`,
+            ? diceTextStyleToBBCode(optionText, { bold: true, ...style.selectedOption })
+            : `[b]${optionText}[/b]`,
         );
       } else {
         // 未命中选项：有 style 时应用 unselectedOption，否则纯文本
         lines.push(
           style?.unselectedOption
-            ? diceTextStyleToBBCode(opt.content, style.unselectedOption)
-            : opt.content,
+            ? diceTextStyleToBBCode(optionText, style.unselectedOption)
+            : optionText,
         );
       }
     });
@@ -126,14 +151,24 @@ export function renderDiceBlock(
       : `[b]${text}[/b]`;
   }
 
-  // 传统模式
+  // 传统模式：把每颗骰子的点数与修正值展开成计算过程
+  //  2d100      -> 2d100=64+23=87
+  //  1d100+10   -> 1d100+10=50+10=60
+  //  1d100      -> 1d100=50（单骰无修正时省略重复的过程）
   const count = Math.max(1, Math.floor(cfg.count ?? 1));
   const faces = Math.max(1, Math.floor(cfg.numericFaces ?? 100));
   const modifier = Math.floor(cfg.modifier ?? 0);
   const modStr = modifier === 0 ? '' : modifier > 0 ? `+${modifier}` : `${modifier}`;
   const expr = `${count}d${faces}${modStr}`;
-  // 用户示例是 1dN；我们按 1dN 输出最简形式
-  const text = `${name ? name + ' ' : ''}ROLL ${expr}=${total}`;
+  let tail = `${total}`;
+  const rolls = last?.rolls ?? [];
+  if (rolls.length > 0) {
+    const needProcess = rolls.length > 1 || modifier !== 0;
+    if (needProcess) {
+      tail = `${rolls.join('+')}${modStr}=${total}`;
+    }
+  }
+  const text = `${name ? name + ' ' : ''}ROLL ${expr}=${tail}`;
   return style?.resultText
     ? diceTextStyleToBBCode(text, { bold: true, ...style.resultText })
     : `[b]${text}[/b]`;

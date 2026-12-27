@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
 import { Icon } from '../common/Icon';
+import { PageLoading } from '../common/LoadingState';
 import { useStoryStore } from '../../store/storyStore';
 import { useToastStore } from '../../store/toastStore';
 import * as db from '../../db/index';
 import { isCapacitor, isElectron, isMobile } from '../../utils/platform';
 import { openExternalUrl } from '../../utils/openExternal';
+import { rewriteImageSourcesSync } from '../../utils/imageStorage';
 
 interface ReaderPageProps {
   onBack: () => void;
@@ -106,7 +108,12 @@ const LazyBlock = memo(function LazyBlock({
   }, [initiallyVisible]);
 
   if (visible) {
-    return <div ref={containerRef} dangerouslySetInnerHTML={{ __html: html }} />;
+    return (
+      <div
+        ref={containerRef}
+        dangerouslySetInnerHTML={{ __html: rewriteImageSourcesSync(html) }}
+      />
+    );
   }
   // 占位：未渲染时给一个最小高度，避免高度完全塌陷影响滚动条估算
   return <div ref={containerRef} className="min-h-[20px]" />;
@@ -396,9 +403,21 @@ export function ReaderPage({ onBack }: ReaderPageProps) {
       }}
     >
       {/* 全宽顶栏（正常文档流，不悬浮，避免与 overflow:hidden 父容器冲突） */}
-      <div className="reader-toolbar" style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px', background: colors.bg, borderBottom: '3px solid var(--reader-ink)' }}>
-        <button onClick={onBack} title="返回" style={{ ...toolbarBtnStyle(colors), display: 'inline-flex', alignItems: 'center', gap: 4 }}><Icon name="back" size={14} /> 返回</button>
-        <span className="font-semibold">{story.title}</span>
+      <div className="reader-toolbar" style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: isCapacitor ? 6 : 8, padding: isCapacitor ? '6px 10px' : '8px 16px', background: colors.bg, borderBottom: '3px solid var(--reader-ink)' }}>
+        <button onClick={onBack} title="返回" style={{ ...toolbarBtnStyle(colors), ...(isCapacitor ? { padding: '4px 10px', fontSize: 12 } : {}), display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0 }}><Icon name="back" size={14} /> 返回</button>
+        <span
+          className="font-semibold"
+          style={{
+            minWidth: 0,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+            flex: 1,
+            fontSize: isCapacitor ? 14 : undefined,
+          }}
+        >
+          {story.title}
+        </span>
       </div>
       {/* 左右分栏 */}
       <div className="flex-[1] flex overflow-hidden relative">
@@ -522,31 +541,41 @@ export function ReaderPage({ onBack }: ReaderPageProps) {
         <div className="reader-toolbar" style={{
           display: 'flex',
           alignItems: 'center',
-          gap: 8,
-          padding: '8px 16px',
+          gap: isCapacitor ? 4 : 8,
+          padding: isCapacitor ? '6px 8px' : '8px 16px',
           borderBottom: '2px solid var(--reader-ink)',
           background: colors.bg,
           flexWrap: 'nowrap',
-          overflowX: 'auto',
+          // 安卓端紧凑工具栏不横向滚动，避免裁掉「更多」弹出菜单
+          overflowX: isCapacitor ? 'visible' : 'auto',
           position: 'relative',
         }}>
-          <button onClick={() => setLeftDrawerOpen(!leftDrawerOpen)} title="目录" style={{ ...toolbarBtnStyle(colors), display: 'inline-flex', alignItems: 'center', gap: 4 }}><Icon name="folder" size={14} /> 目录</button>
+          <button
+            onClick={() => setLeftDrawerOpen(!leftDrawerOpen)}
+            title="目录"
+            style={{ ...toolbarBtnStyle(colors), ...(isCapacitor ? { padding: '4px 10px', fontSize: 12 } : {}), display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0 }}
+          >
+            <Icon name="folder" size={14} />{!isCapacitor && ' 目录'}
+            {isCapacitor && <span className="text-[12px]">目录</span>}
+          </button>
 
           <button
             onClick={goToPrev}
             disabled={!canGoPrev}
             title="上一节 (←)"
-            style={{ ...toolbarBtnStyle(colors), opacity: canGoPrev ? 1 : 0.4, cursor: canGoPrev ? 'pointer' : 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            aria-label="上一节"
+            style={{ ...toolbarBtnStyle(colors), ...(isCapacitor ? { padding: '4px 9px', fontSize: 12, minWidth: 36 } : {}), opacity: canGoPrev ? 1 : 0.4, cursor: canGoPrev ? 'pointer' : 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0 }}
           >
-            <Icon name="back" size={14} /> 上一节
+            <Icon name="back" size={14} />{!isCapacitor && ' 上一节'}
           </button>
           <button
             onClick={goToNext}
             disabled={!canGoNext}
             title="下一节 (→)"
-            style={{ ...toolbarBtnStyle(colors), opacity: canGoNext ? 1 : 0.4, cursor: canGoNext ? 'pointer' : 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            aria-label="下一节"
+            style={{ ...toolbarBtnStyle(colors), ...(isCapacitor ? { padding: '4px 9px', fontSize: 12, minWidth: 36 } : {}), opacity: canGoNext ? 1 : 0.4, cursor: canGoNext ? 'pointer' : 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0 }}
           >
-            下一节 <Icon name="forward" size={14} />
+            {!isCapacitor && '下一节 '}<Icon name="forward" size={14} />
           </button>
 
           {!isCapacitor && currentIndex >= 0 && (
@@ -562,10 +591,13 @@ export function ReaderPage({ onBack }: ReaderPageProps) {
               <button
                 onClick={() => setMoreMenuOpen(!moreMenuOpen)}
                 title="更多"
+                aria-expanded={moreMenuOpen}
                 style={{
                   ...toolbarBtnStyle(colors),
+                  ...(isCapacitor ? { padding: '4px 10px', fontSize: 12 } : {}),
                   color: moreMenuOpen ? colors.accent : colors.text,
                   fontWeight: moreMenuOpen ? 700 : 400,
+                  flexShrink: 0,
                 }}
               >
                 ⋯ 更多
@@ -578,7 +610,7 @@ export function ReaderPage({ onBack }: ReaderPageProps) {
                   />
                   <div style={{
                     position: 'absolute',
-                    top: '100%',
+                    top: 'calc(100% + 6px)',
                     right: 8,
                     zIndex: 41,
                     background: colors.bg,
@@ -589,7 +621,9 @@ export function ReaderPage({ onBack }: ReaderPageProps) {
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 12,
-                    minWidth: 220,
+                    width: 'min(260px, calc(100vw - 24px))',
+                    maxHeight: 'calc(100dvh - 150px)',
+                    overflowY: 'auto',
                   }}>
                     <div className="flex gap-[2px] items-center">
                       <span style={{ fontSize: 12, color: colors.textSecondary, marginRight: 4 }}>字号</span>
@@ -708,7 +742,7 @@ export function ReaderPage({ onBack }: ReaderPageProps) {
           style={{
             flex: 1,
             overflow: 'auto',
-            padding: '32px 24px 80px',
+            padding: isCapacitor ? '16px 14px 64px' : '32px 24px 80px',
             WebkitOverflowScrolling: 'touch',
           }}
         >
@@ -716,7 +750,7 @@ export function ReaderPage({ onBack }: ReaderPageProps) {
             {activeSection ? (
               <>
                 <div style={{
-                  fontSize: 28,
+                  fontSize: isCapacitor ? 24 : 28,
                   fontWeight: 700,
                   fontFamily: SERIF_FONT,
                   marginBottom: 8,
@@ -728,7 +762,7 @@ export function ReaderPage({ onBack }: ReaderPageProps) {
                   width: 48,
                   height: 2,
                   background: colors.accent,
-                  marginBottom: 24,
+                  marginBottom: isCapacitor ? 16 : 24,
                 }} />
                 {contentError ? (
                   <div
@@ -753,9 +787,7 @@ export function ReaderPage({ onBack }: ReaderPageProps) {
                     </button>
                   </div>
                 ) : contentLoading ? (
-                  <div role="status" aria-live="polite" style={{ textAlign: 'center', color: colors.textSecondary, padding: 48 }}>
-                    <div className="text-[14px]">加载中…</div>
-                  </div>
+                  <PageLoading compact label="正在载入正文…" />
                 ) : (
                   <div
                     className="reader-content"
@@ -783,10 +815,11 @@ export function ReaderPage({ onBack }: ReaderPageProps) {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          padding: '8px 16px',
+          gap: 8,
+          padding: isCapacitor ? '6px 10px' : '8px 16px',
           borderTop: '2px solid var(--reader-ink)',
           background: colors.bg,
-          paddingBottom: isCapacitor ? 'calc(8px + env(safe-area-inset-bottom))' : 8,
+          paddingBottom: isCapacitor ? 'calc(6px + env(safe-area-inset-bottom))' : 8,
         }}>
           <button
             onClick={goToPrev}
@@ -795,8 +828,8 @@ export function ReaderPage({ onBack }: ReaderPageProps) {
               ...toolbarBtnStyle(colors),
               opacity: canGoPrev ? 1 : 0.4,
               cursor: canGoPrev ? 'pointer' : 'not-allowed',
-              padding: '10px 20px',
-              fontSize: 14,
+              padding: isCapacitor ? '8px 14px' : '10px 20px',
+              fontSize: isCapacitor ? 13 : 14,
               display: 'inline-flex',
               alignItems: 'center',
               gap: 4,
@@ -806,7 +839,7 @@ export function ReaderPage({ onBack }: ReaderPageProps) {
           </button>
 
           {currentIndex >= 0 && flatSections.length > 0 && (
-            <span style={{ fontSize: 12, color: colors.textSecondary }}>
+            <span style={{ fontSize: 12, color: colors.textSecondary, flexShrink: 0 }}>
               {currentIndex + 1} / {flatSections.length}
             </span>
           )}
@@ -818,8 +851,8 @@ export function ReaderPage({ onBack }: ReaderPageProps) {
               ...toolbarBtnStyle(colors),
               opacity: canGoNext ? 1 : 0.4,
               cursor: canGoNext ? 'pointer' : 'not-allowed',
-              padding: '10px 20px',
-              fontSize: 14,
+              padding: isCapacitor ? '8px 14px' : '10px 20px',
+              fontSize: isCapacitor ? 13 : 14,
               display: 'inline-flex',
               alignItems: 'center',
               gap: 4,

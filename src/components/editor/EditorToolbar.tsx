@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/core';
 import { useEditorState } from '@tiptap/react';
 import {
@@ -50,8 +51,6 @@ import { useToastStore } from '../../store/toastStore';
 import { useDiceStore } from '../../store/diceStore';
 // 改动 2：夜间模式感知（字色下拉弹窗的黑色色块翻转）
 import { useThemeStore } from '../../store/themeStore';
-import { uploadImagesWithProgress, ensureLocalWarning, type UploadProgressEvent } from '../../utils/uploadImage';
-import { UploadProgressDialog } from '../common/UploadProgressDialog';
 import { DiceNGAImportDialog } from '../dice/DiceNGAImportDialog';
 import { FontPicker } from './FontPicker';
 import { SmileyPicker } from './SmileyPicker';
@@ -145,31 +144,37 @@ const selectNga: React.CSSProperties = {
 const fontSizeGroupStyle: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
-  gap: 3,
-  padding: '2px 6px',
+  gap: 4,
+  padding: '2px 8px',
   borderRadius: 999,
   background: 'var(--an-card)',
-  border: '2px solid var(--an-ink)',
+  border: '1.5px solid var(--an-ink-faint)',
   transition: 'border-color 0.15s',
 };
 
 const rowContainer: React.CSSProperties = {
   display: 'flex',
   flexWrap: 'wrap',
-  gap: 5,
+  gap: 6,
   alignItems: 'center',
   padding: '5px 0',
 };
 
+// 工具组：浅色胶囊容器，把同类按钮聚成一块，视觉上不再是一排散落的图标
 const groupContainer: React.CSSProperties = {
   display: 'inline-flex',
-  gap: 3,
+  gap: 2,
   alignItems: 'center',
+  padding: '2px 4px',
+  borderRadius: 12,
+  background: 'var(--an-card)',
+  border: '1.5px solid var(--an-ink-faint)',
 };
 
 const popoverPanel: React.CSSProperties = {
   position: 'absolute',
-  zIndex: 50,
+  /* 与 --z-popover 对齐（工具栏下拉面板层级） */
+  zIndex: 4100,
   background: 'var(--an-card)',
   border: '2px solid var(--an-ink)',
   borderRadius: 'var(--an-radius-sm)',
@@ -192,6 +197,9 @@ const popoverInput: React.CSSProperties = {
   outline: 'none',
 };
 
+/** 悬浮提示浮层：挂到 body 上，避免被编辑器容器的 overflow:hidden 裁掉 */
+type TipPos = { x: number; y: number; above: boolean };
+
 function ToolbarBtn({
   children,
   onClick,
@@ -213,20 +221,57 @@ function ToolbarBtn({
   className?: string;
 }) {
   const [hover, setHover] = useState(false);
+  const [tipPos, setTipPos] = useState<TipPos | null>(null);
+  const localRef = useRef<HTMLButtonElement | null>(null);
+
+  // 同时兼容内部使用与父组件传入的 ref（快捷键按钮需要外部 ref）
+  const assignRef = (el: HTMLButtonElement | null) => {
+    localRef.current = el;
+    if (!btnRef) return;
+    if (typeof btnRef === 'function') btnRef(el);
+    else (btnRef as React.MutableRefObject<HTMLButtonElement | null>).current = el;
+  };
+
+  const showTip = () => {
+    setHover(true);
+    const el = localRef.current;
+    if (!title || !el) return;
+    const rect = el.getBoundingClientRect();
+    // 上方空间不足时翻到按钮下方，避免贴顶被裁切
+    const above = rect.top > 56;
+    // 贴边时把浮层中心点收进视口，避免提示文字被窗口边缘裁掉
+    const half = 110;
+    const x = Math.min(
+      Math.max(rect.left + rect.width / 2, half),
+      window.innerWidth - half,
+    );
+    setTipPos({
+      x,
+      y: above ? rect.top - 8 : rect.bottom + 8,
+      above,
+    });
+  };
+  const hideTip = () => {
+    setHover(false);
+    setTipPos(null);
+  };
+
   const base = active
     ? { ...toolbarBtn, ...toolbarBtnActive }
     : { ...toolbarBtn, ...(hover && !disabled ? toolbarBtnHover : {}) };
   return (
     <button
-      ref={btnRef}
+      ref={assignRef}
       type="button"
       className={`toolbar-btn active:scale-95${className ? ` ${className}` : ''}`}
       onMouseDown={(e) => e.preventDefault()}
       onClick={disabled ? undefined : onClick}
-      title={title}
+      aria-label={title}
       disabled={disabled}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
+      onMouseEnter={showTip}
+      onMouseLeave={hideTip}
+      onFocus={showTip}
+      onBlur={hideTip}
       style={{
         ...base,
         ...(disabled ? { opacity: 0.45, cursor: 'not-allowed' } : {}),
@@ -234,6 +279,26 @@ function ToolbarBtn({
       }}
     >
       {children}
+      {hover &&
+        title &&
+        tipPos &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <span
+            className="tb-floating-tip"
+            role="tooltip"
+            style={{
+              left: tipPos.x,
+              top: tipPos.y,
+              transform: tipPos.above
+                ? 'translate(-50%, -100%)'
+                : 'translate(-50%, 0)',
+            }}
+          >
+            {title}
+          </span>,
+          document.body,
+        )}
     </button>
   );
 }
@@ -241,7 +306,8 @@ function ToolbarBtn({
 function GroupDivider() {
   return (
     <span
-      className="inline-block w-[1px] h-[16px] bg-[var(--border-color)] my-[0px] mx-[6px]"
+      className="inline-block w-[1px] h-[18px] mx-[7px] opacity-70"
+      style={{ background: 'var(--an-ink-faint)' }}
     />
   );
 }
@@ -313,7 +379,6 @@ export function EditorToolbar({
 }: EditorToolbarProps) {
   const [urlInput, setUrlInput] = useState('');
   const [showUrlBox, setShowUrlBox] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [styleRowCollapsedInternal, setStyleRowCollapsedInternal] = useState(
     () => {
       if (typeof window === 'undefined') return false;
@@ -325,11 +390,6 @@ export function EditorToolbar({
     if (onToggleCollapsed) onToggleCollapsed();
     else setStyleRowCollapsedInternal((v) => !v);
   };
-
-  // 订阅本地上传总开关：关闭时把"本地上传"按钮置灰
-  const localUploadEnabled = useSettingStore((s) => s.localUploadEnabled);
-  const localUploadDisabledReason = '本地上传未启用，请到设置 → 图片存储模式 → 启用本地上传';
-  const isLocalUploadDisabled = !localUploadEnabled;
 
   // 状态
   const [smileyOpen, setSmileyOpen] = useState(false);
@@ -364,10 +424,6 @@ export function EditorToolbar({
   // 这样用户可以连续输入多位数字且不丢焦点（每次 onChange 不触发 focusEditor）
   const [fontSizeInputValue, setFontSizeInputValue] = useState<string>('');
   const fontSizeInputRef = useRef<HTMLInputElement>(null);
-
-  // 上传进度弹窗状态
-  const [uploadTasks, setUploadTasks] = useState<UploadProgressEvent[]>([]);
-  const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
 
   // NGA 安价导入弹窗状态
   const [showNGAImport, setShowNGAImport] = useState(false);
@@ -540,121 +596,6 @@ export function EditorToolbar({
     });
   }, [onShortcutReady]);
 
-  const handlePickFile = async () => {
-    const hasElectronAPI =
-      typeof (window as any).electronAPI !== 'undefined' &&
-      typeof (window as any).electronAPI.selectImage === 'function';
-    if (hasElectronAPI) {
-      try {
-        const sel: {
-          buffer: string;
-          filename: string;
-          mimeType: string;
-          filePath?: string;
-        } | null = await (window as any).electronAPI.selectImage();
-        if (!sel) return;
-        // 把 base64 buffer 转回 File 再走统一进度流程
-        const byteChars = atob(sel.buffer);
-        const bytes = new Uint8Array(byteChars.length);
-        for (let i = 0; i < byteChars.length; i++) bytes[i] = byteChars.charCodeAt(i);
-        const file = new File([bytes], sel.filename, { type: sel.mimeType });
-        await runUploadWithProgress([file], sel.filename, sel.filePath);
-      } catch (e) {
-        useToastStore
-          .getState()
-          .showToast(
-            `图片上传失败：${(e as Error).message || '未知错误'}，请检查网络后重新选择`,
-            'error',
-          );
-      }
-      return;
-    }
-    fileInputRef.current?.click();
-  };
-  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files ? Array.from(e.target.files) : [];
-    e.target.value = '';
-    if (files.length === 0) return;
-    // 浏览器：File.path 不可用，不传 filePath
-    runUploadWithProgress(files, files[0]?.name);
-  };
-
-  /**
-   * 走统一进度流程：弹窗 + 串行上传 + 成功后插入图片
-   * - 本地模式 + 未设置「不再提示」：先弹警告（全局 store），用户确认后才执行
-   * - filePath：Electron selectImage 传过来的绝对路径（仅本地模式有效）
-   */
-  const runUploadWithProgress = async (
-    files: File[],
-    firstName?: string,
-    filePath?: string,
-  ) => {
-    // 检查本地上传总开关（默认关闭，用户需在设置中显式开启）
-    if (!useSettingStore.getState().localUploadEnabled) {
-      useToastStore
-        .getState()
-        .showToast('本地上传未启用，请到设置 → 图片存储模式 → 启用本地上传', 'error');
-      return;
-    }
-    const confirmed = await ensureLocalWarning();
-    if (!confirmed) {
-      useToastStore.getState().showToast('已取消本地保存', 'info');
-      return;
-    }
-    return doUpload(files, firstName, filePath);
-  };
-
-  /**
-   * 实际执行上传：进度弹窗 + 串行上传 + 成功后插入
-   */
-  const doUpload = async (
-    files: File[],
-    firstName?: string,
-    filePath?: string,
-  ) => {
-    setUploadTasks(
-      files.map((f, i) => ({
-        taskId: `${Date.now()}_${i}`,
-        fileName: f.name || firstName || `image_${i}`,
-        status: 'pending',
-        progress: 0,
-      })),
-    );
-    setUploadDialogOpen(true);
-    const results = await uploadImagesWithProgress(
-      files,
-      (e) => {
-        setUploadTasks((prev) =>
-          prev.map((t) => (t.taskId === e.taskId ? { ...t, ...e } : t)),
-        );
-      },
-      filePath,
-    );
-    // 第一张成功：插入到编辑器
-    const ok = results.find((r) => r.ok && r.url);
-    if (ok && ok.url) {
-      const name = files[0]?.name || firstName;
-      handleInsertImageWithSize(ok.url, name);
-      useToastStore.getState().showToast('图片已插入', 'success');
-    } else {
-      const firstErr = results.find((r) => !r.ok)?.error || '未知错误';
-      useToastStore
-        .getState()
-        .showToast(
-          `图片上传失败：${firstErr}，请检查网络后重新选择`,
-          'error',
-        );
-    }
-  };
-
-  const handleInsertImageWithSize = (src: string, _name?: string) => {
-    if (!src) return;
-    // Tiptap 内核：走 RichTextEditorCommands.insertImage（内部 insertContent 事务）
-    if (tiptapEditor) {
-      onInsertImage(src, imageSize);
-    }
-  };
-
   const handleUrlConfirm = () => {
     const url = urlInput.trim();
     if (!url) return;
@@ -720,16 +661,12 @@ export function EditorToolbar({
 
   return (
     <div
-      className="flex flex-col py-[6px] px-[12px] bg-[var(--bg-toolbar)] border-b border-b-[color:var(--border-color)] relative mobile-toolbar-root"
+      className="flex flex-col py-[7px] px-[12px] relative mobile-toolbar-root"
+      style={{
+        background: 'var(--an-paper-2)',
+        borderBottom: '1px solid var(--an-ink-faint)',
+      }}
     >
-      <input
-        type="file"
-        accept="image/*"
-        ref={fileInputRef}
-        onChange={handleFile}
-        className="absolute top-0 left-0 w-[1px] h-[1px] opacity-[0] overflow-hidden border-[0px] p-[0px] pointer-events-none"
-      />
-
       {/* 折叠状态下：样式开关由外部（编辑区「导出图片」工具行）承载，这里不再占用整行 */}
       {styleRowCollapsed && collapsedProp === undefined && (
         <div className="flex justify-end py-[2px]">
@@ -1001,10 +938,48 @@ export function EditorToolbar({
               ttCmd?.setFontFamily(v);
             }}
           />
+
+          {/* 分割线 / 清格式：挪到第一行右侧空白处，窄窗口时整组换行到下一行 */}
+          <div className="tb-row-tail" style={{ ...groupContainer, marginLeft: 'auto' }}>
+            <ToolbarBtn
+              title="分割线 [h][/h]"
+              onClick={() => {
+                if (ttCmd) {
+                  ttCmd.insertHorizontalRule();
+                  return;
+                }
+              }}
+            >
+              <Minus size={14} />
+            </ToolbarBtn>
+            <ToolbarBtn
+              title="清除格式"
+              onClick={() => {
+                // 用保存的 range 判断点击前的选区状态（工具栏点击会让编辑器失焦）
+                const saved = savedRangeRef?.current;
+                const collapsed = !saved || saved.collapsed;
+                if (ttCmd) {
+                  ttCmd.clearFormat();
+                }
+                if (collapsed) {
+                  // 无选区：重置工具栏样式状态到默认
+                  useEditorStore.getState().clearActiveStyles();
+                  useEditorStore.getState().unlockActiveStyles();
+                  useEditorStore.getState().setCursorStyles({});
+                }
+                // 有选区：仅清选中文本格式，工具栏由 cursorStyles 后续自然同步
+              }}
+            >
+              <Eraser size={14} />
+            </ToolbarBtn>
+          </div>
         </div>
+      </div>
+      )}
 
-        <GroupDivider />
-
+      {/* 第二行：列表/对齐 + 图片(含尺寸)/骰子/表情/引用/折叠/表格/代码/链接/取消链接 + 撤销/重做 */}
+      {!styleRowCollapsed && (
+      <div style={rowContainer}>
         <div style={groupContainer}>
           <ToolbarBtn
             title="无序列表 [list]"
@@ -1068,22 +1043,8 @@ export function EditorToolbar({
             <ArrowRight size={14} />
           </ToolbarBtn>
         </div>
-        <ToolbarBtn
-          title="折叠所有样式工具"
-          onClick={toggleStyleRow}
-          className="tb-mobile-hide tb-toolbar-collapse"
-          style={{ marginLeft: 'auto', minWidth: 24, fontSize: 12 }}
-        >
-          {/* 手机端默认隐藏：折叠入口由编辑页顶部「样式」按钮承担；
-              但键盘弹出时顶部按钮随第二行 nav 一起隐藏，此时靠 CSS 放出本按钮兜底 */}
-          ▾<span className="tb-label">样式</span>
-        </ToolbarBtn>
-      </div>
-      )}
 
-      {/* 第二行：图片(含尺寸)/骰子/表情/引用/折叠/表格/代码/链接/上下标/导入/分割线/撤销/重做/清格式 */}
-      {!styleRowCollapsed && (
-      <div style={rowContainer}>
+        <GroupDivider />
         {/* 图片 + 尺寸下拉 */}
         <div className="relative" ref={imageSizeRef}>
           <ToolbarBtn
@@ -1162,13 +1123,6 @@ export function EditorToolbar({
               </div>
               <div className="flex gap-[4px] justify-end mt-[8px]">
                 <ToolbarBtn
-                  onClick={handlePickFile}
-                  disabled={isLocalUploadDisabled}
-                  title={isLocalUploadDisabled ? localUploadDisabledReason : '从本机选择图片'}
-                >
-                  本地上传
-                </ToolbarBtn>
-                <ToolbarBtn
                   onClick={() => {
                     setImageSizeOpen(false);
                     setShowUrlBox(true);
@@ -1204,7 +1158,7 @@ export function EditorToolbar({
             <Smile size={14} /> <span className="tb-label">表情</span>
           </ToolbarBtn>
           {smileyOpen && (
-            <div className="tb-popover" style={{ position: 'absolute', top: 30, left: 0, zIndex: 50 }}>
+            <div className="tb-popover" style={{ position: 'absolute', top: 30, left: 0, zIndex: 4100 }}>
               <SmileyPicker
                 onPick={handleSmileyPick}
                 onClose={() => setSmileyOpen(false)}
@@ -1373,7 +1327,7 @@ export function EditorToolbar({
 
         <GroupDivider />
 
-        <div style={groupContainer}>
+        <div className="tb-row-tail" style={{ ...groupContainer, marginLeft: 'auto' }}>
           <ToolbarBtn
             title="撤销 (Ctrl+Z)"
             disabled={!canUndo}
@@ -1390,42 +1344,6 @@ export function EditorToolbar({
           </ToolbarBtn>
         </div>
 
-        <GroupDivider />
-
-        <div style={groupContainer}>
-          <ToolbarBtn
-            title="分割线 [h][/h]"
-            onClick={() => {
-              if (ttCmd) {
-                ttCmd.insertHorizontalRule();
-                return;
-              }
-            }}
-          >
-            <Minus size={14} /> <span className="tb-label">分割线</span>
-          </ToolbarBtn>
-          <ToolbarBtn
-            title="清除格式"
-            onClick={() => {
-              // 用保存的 range 判断点击前的选区状态（工具栏点击会让编辑器失焦）
-              const saved = savedRangeRef?.current;
-              const collapsed = !saved || saved.collapsed;
-              if (ttCmd) {
-                ttCmd.clearFormat();
-              }
-              if (collapsed) {
-                // 无选区：重置工具栏样式状态到默认
-                useEditorStore.getState().clearActiveStyles();
-                useEditorStore.getState().unlockActiveStyles();
-                useEditorStore.getState().setCursorStyles({});
-              }
-              // 有选区：仅清选中文本格式，工具栏由 cursorStyles 后续自然同步
-            }}
-          >
-            <Eraser size={14} /> <span className="tb-label">清格式</span>
-          </ToolbarBtn>
-        </div>
-
         {showUrlBox && (
           <div
             className="inline-flex items-center gap-[4px] ml-[8px]"
@@ -1438,23 +1356,24 @@ export function EditorToolbar({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleUrlConfirm();
               }}
-              className="h-[24px] py-[0px] px-[8px] text-[12px] border border-[color:var(--border-color)] rounded-[var(--radius-sm)] min-w-[240px] bg-[var(--bg-card)]"
+              className="an-input !w-[240px] !py-[3px] !text-[11.5px]"
             />
             <ToolbarBtn onClick={handleUrlConfirm}>插入</ToolbarBtn>
             <ToolbarBtn onClick={() => setShowUrlBox(false)}>取消</ToolbarBtn>
           </div>
         )}
+
+        {/* 移动端键盘弹出时的兜底折叠入口（桌面端由 CSS 隐藏） */}
+        <ToolbarBtn
+          title="折叠所有样式工具"
+          onClick={toggleStyleRow}
+          className="tb-mobile-hide tb-toolbar-collapse tb-collapse-desktop"
+          style={{ marginLeft: 'auto', minWidth: 24, fontSize: 12 }}
+        >
+          ▾<span className="tb-label">样式</span>
+        </ToolbarBtn>
       </div>
       )}
-
-      {/* 上传进度弹窗 */}
-      <UploadProgressDialog
-        open={uploadDialogOpen}
-        tasks={uploadTasks}
-        onClose={() => setUploadDialogOpen(false)}
-      />
-
-      {/* 本地上传警告弹窗已移到 App 顶层统一管理（订阅 imageWarningStore） */}
 
       {/* NGA 安价导入弹窗 */}
       <DiceNGAImportDialog

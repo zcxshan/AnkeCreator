@@ -11,9 +11,11 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { Icon } from '../common/Icon';
+import { PageLoading } from '../common/LoadingState';
 import type { CreationLogStats } from '../../types';
 import { computeCreationLogStats } from '../../services/creationLogStats';
 import * as db from '../../db/index';
+import { STORAGE_KEYS, readRaw, writeRaw } from '../../utils/storageKeys';
 
 interface CreationLogPageProps {
   storyId: string;
@@ -198,18 +200,18 @@ export function CreationLogPage({ storyId, onBack }: CreationLogPageProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [storyTitle, setStoryTitle] = useState('');
-  const goalKey = `anke:creation-goal:${storyId}`;
+  const goalKey = `${STORAGE_KEYS.creationGoalPrefix}${storyId}`;
   const [dailyGoal, setDailyGoal] = useState(1000);
 
   useEffect(() => {
-    const stored = Number(localStorage.getItem(goalKey));
+    const stored = Number(readRaw(goalKey));
     setDailyGoal(stored > 0 ? stored : 1000);
   }, [goalKey]);
 
   const updateGoal = (value: number) => {
     const next = Math.max(100, Math.min(100000, Math.round(value) || 0));
     setDailyGoal(next);
-    localStorage.setItem(goalKey, String(next));
+    writeRaw(goalKey, String(next));
   };
 
   const refresh = useCallback(async () => {
@@ -261,7 +263,7 @@ export function CreationLogPage({ storyId, onBack }: CreationLogPageProps) {
     >
       {/* 顶栏（sticky 在内容滚动区顶部，即 TitleBar 下方；z-40） */}
       <div
-        className="flex items-center gap-3 px-6 py-4 sticky top-0 z-40"
+        className="flex items-center gap-3 px-3 sm:px-6 py-4 sticky top-0 z-40"
         style={{ background: 'var(--an-paper-2)', borderBottom: '3px solid var(--an-ink)' }}
       >
         <button
@@ -284,18 +286,16 @@ export function CreationLogPage({ storyId, onBack }: CreationLogPageProps) {
 
       {/* 错误提示 */}
       {error && (
-        <div className="text-[var(--danger)] px-6 py-2 text-sm">
+        <div className="text-[var(--danger)] px-3 sm:px-6 py-2 text-sm">
           {error}
           <button onClick={() => setError('')} className="ml-2 underline">关闭</button>
         </div>
       )}
 
       {/* 内容区 */}
-      <div className="flex-1 overflow-y-auto px-6 pb-6" style={{ width: '100%', maxWidth: 1180, margin: '0 auto' }}>
+      <div className="flex-1 overflow-y-auto px-3 sm:px-6 pb-6" style={{ width: '100%', maxWidth: 1180, margin: '0 auto' }}>
         {loading ? (
-          <div className="text-[var(--text-secondary)] flex items-center justify-center h-32 text-sm">
-            加载中...
-          </div>
+          <PageLoading compact label="正在统计创作数据…" />
         ) : (
           <>
             {/* 顶部统计胶囊：今日 / 本周 / 本月 / 总计 */}

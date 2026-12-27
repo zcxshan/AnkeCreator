@@ -69,8 +69,10 @@ export function WorksListPage({ onOpenStory, onBack, onShowAuthor, onOpenReader 
   const [showNewModal, setShowNewModal] = useState(false);
   const [pendingRename, setPendingRename] = useState<WorkSummary | null>(null);
   const dragIdRef = useRef<string | null>(null);
+  // 批量拖动时记录整组被拖拽作品的 id（按当前显示顺序）
+  const batchDragIdsRef = useRef<string[]>([]);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
-  const [confirmState, setConfirmState] = useState<null | { type: 'soft-delete' | 'permanent-delete' | 'clear-trash' | 'duplicate'; work?: WorkSummary }>(null);
+  const [confirmState, setConfirmState] = useState<null | { type: 'soft-delete' | 'permanent-delete' | 'clear-trash' | 'duplicate' | 'batch-delete'; work?: WorkSummary }>(null);
   // 修改简介弹窗目标
   const [pendingEditDescription, setPendingEditDescription] = useState<WorkSummary | null>(null);
   const [importState, setImportState] = useState<null | { originalTitle: string; description?: string; data: any; fileName: string }>(null);
@@ -248,6 +250,14 @@ export function WorksListPage({ onOpenStory, onBack, onShowAuthor, onOpenReader 
     const id = getDragTargetId(e);
     if (!id) return;
     dragIdRef.current = id;
+    // 批量模式下拖动任意已选作品：整组一起移动
+    if (batchMode && selectedIds.has(id) && selectedIds.size > 1) {
+      batchDragIdsRef.current = filteredWorks
+        .map((w) => w.id)
+        .filter((wid) => selectedIds.has(wid));
+    } else {
+      batchDragIdsRef.current = [];
+    }
     e.dataTransfer.effectAllowed = 'move';
     try {
       e.dataTransfer.setData('text/plain', id);
@@ -257,7 +267,9 @@ export function WorksListPage({ onOpenStory, onBack, onShowAuthor, onOpenReader 
   const handleGridDragOver = (e: React.DragEvent<HTMLDivElement>) => {
     if (!dragIdRef.current) return;
     const id = getDragTargetId(e);
-    if (!id || dragIdRef.current === id) return;
+    if (!id) return;
+    // 拖到自身或已选组内不显示落点（整组拖到组内无意义）
+    if (id === dragIdRef.current || batchDragIdsRef.current.includes(id)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     if (dragOverId !== id) setDragOverId(id);
@@ -273,23 +285,40 @@ export function WorksListPage({ onOpenStory, onBack, onShowAuthor, onOpenReader 
     e.preventDefault();
     const targetId = getDragTargetId(e);
     const srcId = dragIdRef.current || e.dataTransfer.getData('text/plain');
+    const draggedGroup = batchDragIdsRef.current;
     setDragOverId(null);
     dragIdRef.current = null;
-    if (!srcId || !targetId || srcId === targetId) return;
+    batchDragIdsRef.current = [];
+    if (!srcId || !targetId) return;
+    const draggedIds = draggedGroup.length > 0 ? draggedGroup : [srcId];
+    // 落点在拖动组自身（含原位）时不处理
+    if (draggedIds.includes(targetId)) return;
+
     // 基于 filteredWorks 的当前顺序重新分配 order_index
     const orderedIds = filteredWorks.map((w) => w.id);
-    const srcIdx = orderedIds.indexOf(srcId);
-    const toIdx = orderedIds.indexOf(targetId);
-    if (srcIdx < 0 || toIdx < 0) return;
-    const newOrder = [...orderedIds];
-    newOrder.splice(srcIdx, 1);
-    newOrder.splice(toIdx, 0, srcId);
-    newOrder.forEach((id, i) => setStoryOrder(id, i + 1));
+    const draggedInOrder = orderedIds.filter((id) => draggedIds.includes(id));
+    const targetIdx = orderedIds.indexOf(targetId);
+    if (draggedInOrder.length === 0 || targetIdx < 0) return;
+
+    const firstDraggedIdx = orderedIds.indexOf(draggedInOrder[0]);
+    const remaining = orderedIds.filter((id) => !draggedInOrder.includes(id));
+    const targetRemainingIdx = remaining.indexOf(targetId);
+    if (targetRemainingIdx < 0) return;
+
+    // 与原单卡拖拽语义保持一致：向下拖放到目标之后，向上拖放到目标之前
+    const insertAt =
+      firstDraggedIdx < targetIdx ? targetRemainingIdx + 1 : targetRemainingIdx;
+    const newOrder = [...remaining];
+    newOrder.splice(insertAt, 0, ...draggedInOrder);
+    newOrder.forEach((id, i) => {
+      void setStoryOrder(id, i + 1);
+    });
   };
 
   const handleGridDragEnd = () => {
     setDragOverId(null);
     dragIdRef.current = null;
+    batchDragIdsRef.current = [];
   };
 
   const handleCreateStory = async (rawTitle: string, description: string) => {
@@ -439,6 +468,26 @@ export function WorksListPage({ onOpenStory, onBack, onShowAuthor, onOpenReader 
     setBatchMode(false);
     setSelectedIds(new Set());
     showToast(`已导出 ${ids.length} 个作品`, 'success');
+  };
+
+  /** 批量置顶：把选中的作品全部设为置顶 */
+  const handleBatchPin = async () => {
+    if (selectedIds.size === 0) return;
+    const toPin = stories.filter((s) => selectedIds.has(s.id) && !s.is_pinned);
+    if (toPin.length === 0) {
+      showToast('所选作品已全部置顶', 'info');
+      return;
+    }
+    for (const work of toPin) {
+      await togglePinned(work.id);
+    }
+    showToast(`已置顶 ${toPin.length} 个作品`, 'success');
+  };
+
+  /** 批量删除：先确认，再逐个移至回收站 */
+  const handleBatchDelete = () => {
+    if (selectedIds.size === 0) return;
+    setConfirmState({ type: 'batch-delete' });
   };
 
   // 创建收藏夹
@@ -715,6 +764,7 @@ export function WorksListPage({ onOpenStory, onBack, onShowAuthor, onOpenReader 
                 character_id: newChar.id,
                 name: v.name,
                 url: v.url,
+                category: v.category,
                 order_index: v.order_index,
               });
             }
@@ -827,6 +877,23 @@ export function WorksListPage({ onOpenStory, onBack, onShowAuthor, onOpenReader 
     setSelectedIds(next);
   };
 
+  /** 批量模式下框选：additive 时保留原有选择（Shift/Ctrl） */
+  const handleMarqueeSelect = (ids: string[], additive: boolean) => {
+    setSelectedIds((prev) => {
+      const next = additive ? new Set(prev) : new Set<string>();
+      ids.forEach((id) => next.add(id));
+      return next;
+    });
+  };
+
+  /** 全选当前筛选结果 / 取消全选 */
+  const handleSelectAll = () => {
+    setSelectedIds(new Set(filteredWorks.map((w) => w.id)));
+  };
+  const handleClearSelection = () => {
+    setSelectedIds(new Set());
+  };
+
   /** 打开作品：批量模式改为勾选；否则先切数据再跳转（避免编辑器渲染旧作品数据） */
   const handleOpenWork = (id: string) => {
     if (batchMode) {
@@ -865,12 +932,22 @@ export function WorksListPage({ onOpenStory, onBack, onShowAuthor, onOpenReader 
           setSelectedIds(new Set());
         }}
         onBatchExport={handleBatchExport}
-        onFilterChange={setActiveFilter}
+        onBatchPin={handleBatchPin}
+        onBatchDelete={handleBatchDelete}
+        onSelectAll={handleSelectAll}
+        onClearSelection={handleClearSelection}
+        onFilterChange={(key) => {
+          setActiveFilter(key);
+          setSelectedIds(new Set());
+        }}
         onFavoriteMenuOpen={setFavoriteMenuOpenId}
         onRenameFavorite={setRenameFavoriteTarget}
         onDeleteFavorite={setDeleteFavoriteTarget}
         onNewFavorite={() => setShowNewFavorite(true)}
-        onSearchChange={setSearch}
+        onSearchChange={(value) => {
+          setSearch(value);
+          setSelectedIds(new Set());
+        }}
         onActionMenuOpenChange={setActionMenuOpen}
       />
       {/* 主区域 */}
@@ -897,6 +974,7 @@ export function WorksListPage({ onOpenStory, onBack, onShowAuthor, onOpenReader 
             batchMode={batchMode}
             selectedIds={selectedIds}
             onToggleSelect={handleToggleSelect}
+            onMarqueeSelect={handleMarqueeSelect}
             dragId={dragIdRef.current}
             dragOverId={dragOverId}
             onDragStart={handleGridDragStart}
@@ -996,6 +1074,26 @@ export function WorksListPage({ onOpenStory, onBack, onShowAuthor, onOpenReader 
             permanentlyDeleteStory(confirmState.work!.id);
             showToast(`已永久删除：${confirmState.work!.title}`, 'success');
             setConfirmState(null);
+          }}
+          onCancel={() => setConfirmState(null)}
+        />
+      )}
+      {confirmState?.type === 'batch-delete' && (
+        <ConfirmDialog
+          open={true}
+          title="批量移至回收站"
+          message={`确定将选中的 ${selectedIds.size} 个作品移至回收站？稍后仍可在回收站还原。`}
+          onConfirm={() => {
+            const ids = Array.from(selectedIds);
+            setConfirmState(null);
+            setSelectedIds(new Set());
+            setBatchMode(false);
+            void (async () => {
+              for (const id of ids) {
+                await softDeleteStory(id);
+              }
+            })();
+            showToast(`已移至回收站：${ids.length} 个作品`, 'info');
           }}
           onCancel={() => setConfirmState(null)}
         />

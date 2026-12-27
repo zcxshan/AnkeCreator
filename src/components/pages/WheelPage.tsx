@@ -17,6 +17,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Icon } from '../common/Icon'
+import { InlineLoading } from '../common/LoadingState'
 import { askConfirm } from '../common/confirmPrompt'
 import { SchemeEditor } from '../wheel/SchemeEditor'
 import { WheelPlayground } from '../wheel/WheelPlayground'
@@ -637,8 +638,7 @@ export function WheelPage({ onBack }: WheelPageProps) {
                 </div>
               ) : loading ? (
                 <div className="an-empty">
-                  <Icon name="hourglass" size={40} />
-                  <div className="an-empty__title">加载中…</div>
+                  <InlineLoading label="正在加载历史记录…" />
                 </div>
               ) : showHistory ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -695,7 +695,9 @@ export function WheelPage({ onBack }: WheelPageProps) {
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: wide ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(260px, 1fr))',
+                    gridTemplateColumns: wide
+                      ? 'repeat(2, minmax(0, 1fr))'
+                      : 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))',
                     gap: 16,
                   }}
                 >

@@ -9,6 +9,7 @@ import { useSettingStore } from '../store/settingStore';
 import { useImageWarningStore } from '../store/imageWarningStore';
 import { LOCAL_IMAGE_WARNING_DISMISSED_KEY } from '../components/common/LocalImageWarningDialog';
 import { isCapacitor } from './platform';
+import { saveBase64Image } from './imageStorage';
 
 export interface UploadedImage {
   ok: boolean;
@@ -189,38 +190,23 @@ async function saveImageLocal(
     };
   }
 
-  // 2. Capacitor 环境：写入设备 Documents 目录
+  // 2. Capacitor 环境：写入设备 Documents 目录，返回 file:// 绝对路径
+  //    注意：**不再**回退到 base64 data URL —— 正文内容里存 base64 会让作品文件急剧膨胀
   if (isCapacitor) {
     try {
-      const { Filesystem, Directory } = await import('@capacitor/filesystem');
       const dataUrl = await fileToDataURL(file);
-      const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+      const mime = dataUrl.match(/^data:([^;]+)/)?.[1] || (file instanceof File && file.type) || 'image/png';
       const fileName =
-        file instanceof File && file.name
-          ? `${Date.now()}_${file.name}`
-          : `image_${Date.now()}.png`;
-      try {
-        const result = await Filesystem.writeFile({
-          path: `images/${fileName}`,
-          data: base64,
-          directory: Directory.Documents,
-          recursive: true,
-        });
+        file instanceof File && file.name ? file.name : `image_${Date.now()}.png`;
+      const url = await saveBase64Image(dataUrl, mime, fileName);
+      if (!url) {
         return {
-          ok: true,
-          url: dataUrl,
+          ok: false,
+          error: '图片保存失败：无法写入设备存储，请重试',
           host: 'local',
-          fileName: file instanceof File ? file.name : fileName,
-        };
-      } catch {
-        // Fallback to base64 data URL when Filesystem.writeFile fails
-        return {
-          ok: true,
-          url: dataUrl,
-          host: 'local',
-          fileName: file instanceof File ? file.name : fileName,
         };
       }
+      return { ok: true, url, host: 'local', fileName };
     } catch (e) {
       return {
         ok: false,

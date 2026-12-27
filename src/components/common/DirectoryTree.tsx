@@ -52,6 +52,8 @@ interface DirectoryTreeProps {
   onSyncToOutline?: () => void;
   /** 打开大纲弹窗（按钮位于目录顶栏中间） */
   onOpenOutline?: () => void;
+  /** 折叠目录面板（桌面端窄窗口时收起，释放正文宽度） */
+  onCollapse?: () => void;
 }
 
 function DirectoryTreeInner(props: DirectoryTreeProps) {
@@ -87,6 +89,7 @@ function DirectoryTreeInner(props: DirectoryTreeProps) {
     onCreateChapterAt,
     onCreateVolumeAt,
     onOpenOutline,
+    onCollapse,
   } = props;
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -407,7 +410,7 @@ function DirectoryTreeInner(props: DirectoryTreeProps) {
           <Icon name="bookText" size={12} />
           <span>大纲</span>
         </button>
-        <div className="flex justify-end">
+        <div className="flex justify-end items-center gap-0.5">
           {onSyncToOutline && (
             <button
               onClick={(e) => {
@@ -421,6 +424,21 @@ function DirectoryTreeInner(props: DirectoryTreeProps) {
               aria-label="同步大纲"
             >
               <Icon name="refresh" size={13} />
+            </button>
+          )}
+          {onCollapse && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onCollapse();
+              }}
+              className="text-[var(--text-secondary)] w-7 h-7 inline-flex items-center justify-center rounded-md transition-colors"
+              onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--accent)'; e.currentTarget.style.background = 'var(--accent-soft)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--text-secondary)'; e.currentTarget.style.background = ''; }}
+              title="折叠目录面板"
+              aria-label="折叠目录面板"
+            >
+              <Icon name="chevronLeft" size={14} />
             </button>
           )}
         </div>
@@ -439,7 +457,7 @@ function DirectoryTreeInner(props: DirectoryTreeProps) {
       </div>
 
       <div
-        className="flex-1 overflow-y-auto py-1.5"
+        className="flex-1 min-h-0 overflow-y-auto an-scroll-y py-1.5"
         onContextMenu={(e) => {
           // 行级 onContextMenu 已调用 preventDefault，此处据此跳过
           if (e.defaultPrevented) return;

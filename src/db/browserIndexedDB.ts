@@ -543,6 +543,7 @@ async function createCharacterVariant(data: Record<string, unknown>): Promise<Ch
     character_id: data.character_id as string,
     name: (data.name as string) || '',
     url: (data.url as string) || '',
+    category: ((data.category as string) || '').trim() || undefined,
     order_index: idx,
     created_at: now,
     updated_at: now,
@@ -553,7 +554,7 @@ async function createCharacterVariant(data: Record<string, unknown>): Promise<Ch
 
 async function createCharacterVariantsBatch(
   characterId: string,
-  items: { name?: string; url: string }[],
+  items: { name?: string; url: string; category?: string }[],
 ): Promise<CharacterVariant[]> {
   const now = nowISO();
   const existing = await getAll<CharacterVariant>('character_variants', 'character_id', IDBKeyRange.only(characterId));
@@ -565,6 +566,7 @@ async function createCharacterVariantsBatch(
       character_id: characterId,
       name: (it.name || '差分').trim(),
       url: it.url || '',
+      category: (it.category || '').trim() || undefined,
       order_index: order++,
       created_at: now,
       updated_at: now,

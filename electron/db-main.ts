@@ -182,6 +182,7 @@ type CharacterVariantRow = {
   id: string;
   name: string;
   url: string;
+  category?: string;
   order_index: number;
 };
 
@@ -1531,7 +1532,7 @@ export function listCharacterVariants(characterId: string): CharacterVariantRow[
   );
 }
 
-export function createCharacterVariant(data: { character_id: string; name: string; url: string; order_index?: number }): CharacterVariantRow {
+export function createCharacterVariant(data: { character_id: string; name: string; url: string; category?: string; order_index?: number }): CharacterVariantRow {
   const storyId = findStoryIdByEntityId(data.character_id, 'characters');
   if (!storyId) throw new Error('character not found: ' + data.character_id);
   const bundle = readStoryFile(storyId);
@@ -1540,7 +1541,8 @@ export function createCharacterVariant(data: { character_id: string; name: strin
   if (charIdx < 0) throw new Error('character not found: ' + data.character_id);
   const variants = parseJSON<CharacterVariantRow[]>(bundle.characters[charIdx].variants, []);
   const order = typeof data.order_index === 'number' ? data.order_index : variants.length;
-  const newVar: CharacterVariantRow = { id: uuid4(), name: data.name || '差分', url: data.url || '', order_index: order };
+  const category = (data.category || '').trim() || undefined;
+  const newVar: CharacterVariantRow = { id: uuid4(), name: data.name || '差分', url: data.url || '', category, order_index: order };
   variants.push(newVar);
   bundle.characters[charIdx].variants = serializeJSON(variants);
   bundle.characters[charIdx].updated_at = nowISO();
@@ -1548,7 +1550,7 @@ export function createCharacterVariant(data: { character_id: string; name: strin
   return newVar;
 }
 
-export function createCharacterVariantsBatch(characterId: string, items: { name?: string; url: string }[]): CharacterVariantRow[] {
+export function createCharacterVariantsBatch(characterId: string, items: { name?: string; url: string; category?: string }[]): CharacterVariantRow[] {
   const storyId = findStoryIdByEntityId(characterId, 'characters');
   if (!storyId) throw new Error('character not found: ' + characterId);
   const bundle = readStoryFile(storyId);
@@ -1559,7 +1561,13 @@ export function createCharacterVariantsBatch(characterId: string, items: { name?
   let order = variants.length;
   const created: CharacterVariantRow[] = [];
   for (const it of items) {
-    const newVar: CharacterVariantRow = { id: uuid4(), name: (it.name || '差分').trim(), url: it.url || '', order_index: order++ };
+    const newVar: CharacterVariantRow = {
+      id: uuid4(),
+      name: (it.name || '差分').trim(),
+      url: it.url || '',
+      category: (it.category || '').trim() || undefined,
+      order_index: order++,
+    };
     variants.push(newVar);
     created.push(newVar);
   }
@@ -1569,7 +1577,7 @@ export function createCharacterVariantsBatch(characterId: string, items: { name?
   return created;
 }
 
-export function updateCharacterVariant(id: string, patch: Partial<{ name: string; url: string; order_index: number }>): void {
+export function updateCharacterVariant(id: string, patch: Partial<{ name: string; url: string; category: string; order_index: number }>): void {
   // 遍历所有 stories 查找 variant
   const ids = listStoryIds();
   for (const storyId of ids) {
@@ -3261,13 +3269,14 @@ export function migrateLocalUrlToPathBased(): void {
 // 改动 v3：资源库图片重命名 / 跨文件夹移动（DB 部分），同步 db 的 filename/url 等
 export function updateImageLibraryItem(
   id: string,
-  patch: { filename?: string; url?: string; folderId?: string | null },
+  patch: { filename?: string; url?: string; folderId?: string | null; source?: 'local' | 'url' },
 ): ImageLibraryItemRow | null {
   const data = loadImageLibrary();
   const row = data.items[id];
   if (!row) return null;
   if (patch.filename !== undefined) row.filename = patch.filename;
   if (patch.url !== undefined) row.url = patch.url;
+  if (patch.source !== undefined) row.source = patch.source;
   if (patch.folderId !== undefined) {
     // 跨文件夹移动时把 order 追加到目标 folder 末尾
     if (patch.folderId !== row.folderId) {
@@ -3383,15 +3392,7 @@ function seedMaterialSitesIfEmpty(): void {
   const p = dataFilePath('material_sites');
   if (fs.existsSync(p)) return;
   const presets: Array<{ name: string; url: string; category: string; description: string }> = [
-    { name: 'Unsplash', url: 'https://unsplash.com', category: '图片', description: '高质量免费摄影图片' },
-    { name: 'Pexels', url: 'https://www.pexels.com', category: '图片', description: '免费图片和视频素材' },
-    { name: 'Pixiv', url: 'https://www.pixiv.net', category: '图片', description: '日本插画/漫画创作社区' },
-    { name: 'Pngtree', url: 'https://pngtree.com', category: '图片', description: 'PNG 素材与透明背景图' },
     { name: 'Iconfont', url: 'https://www.iconfont.cn', category: '图标', description: '阿里巴巴矢量图标库' },
-    { name: 'Flaticon', url: 'https://www.flaticon.com', category: '图标', description: '免费矢量图标库' },
-    { name: 'Google Fonts', url: 'https://fonts.google.com', category: '字体', description: '谷歌免费网页字体' },
-    { name: 'FontAwesome', url: 'https://fontawesome.com', category: '字体', description: '图标字体库' },
-    { name: 'Freesound', url: 'https://freesound.org', category: '音效', description: '免费音效素材社区' },
     { name: 'NGA 安科版块', url: 'https://bbs.nga.cn/thread.php?fid=784', category: '教程', description: 'NGA 安科创作交流版块' },
     { name: '骨碌碌', url: 'https://www.gululu.world/', category: '工具', description: '在线随机数/骰子生成工具' },
     { name: 'BanG Dream!差分', url: 'https://live2d.haneoka.org/', category: '图片', description: 'BanG Dream!全员Live2D差分制作工具' },

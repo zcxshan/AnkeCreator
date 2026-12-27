@@ -156,7 +156,7 @@ export function OutlineTree({ onJumpToChapter }: OutlineTreeProps) {
 
   return (
     <aside
-      className="bg-[var(--bg-card)] border-[color:var(--border-color)] shrink-0 w-64 flex flex-col border-r overflow-hidden"
+      className="bg-[var(--bg-card)] border-[color:var(--border-color)] shrink-0 w-full md:w-64 max-h-[38%] md:max-h-none flex flex-col border-b md:border-b-0 md:border-r overflow-hidden"
     >
       <div
         className="border-[color:var(--border-color)] bg-[var(--bg-toolbar)] shrink-0 flex items-center justify-between px-3 py-2 border-b"
@@ -386,7 +386,7 @@ export function OutlineTree({ onJumpToChapter }: OutlineTreeProps) {
 
           {orphanChapters.length > 0 && (
             <div className="mt-3">
-              <div className="px-2 py-1 text-[12px] text-[var(--text-muted)] uppercase">未归卷</div>
+              <div className="px-2 py-1 text-[12px] text-[var(--text-muted)]">未归卷</div>
               {orphanChapters.map((c) => {
                 const cActive = activeOutlineId === c.outline.id;
                 return (

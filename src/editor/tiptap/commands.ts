@@ -18,13 +18,14 @@
 
 import type { Editor } from '@tiptap/core'
 import type { JSONContent } from '@tiptap/core'
+import { Node as PMNode } from '@tiptap/pm/model'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import { NGA_DEFAULT_IMAGE_SIZE, NGA_IMAGE_SIZES, type DiceBlockPayloadV2 } from '../../types'
 import { scrollToDiceCard as scrollToDiceCardByPayload } from './diceRender'
 import type { RichTextEditorCommands } from './TiptapEditorPane'
 
 /** NodeView 挂载期间写入 DOM 的瞬态 UI（不应进入文档序列化结果） */
-const TRANSIENT_UI_SELECTOR = '[data-role="image-handle"], [data-role="image-delete"]'
+const TRANSIENT_UI_SELECTOR = '[data-role="image-handle"], [data-role="image-delete"], [data-role="image-source-badge"]'
 
 export interface AnkeCommandsDeps {
   getEditor: () => Editor | null
@@ -92,6 +93,54 @@ export function insertBlockAndKeepCaret(editor: Editor, nodeJSON: JSONContent): 
   editor.view.dispatch(tr)
 }
 
+/**
+ * 在当前光标所在顶层块（或当前选中的块节点）之后另起一行插入块级节点，
+ * 绝不替换/覆盖当前选中的内容。
+ * 典型场景：选中一个骰子后从工具栏再创建骰子，应追加到该骰子的下一行。
+ */
+export function insertBlockOnNextLine(editor: Editor, nodeJSON: JSONContent): void {
+  const { state } = editor
+  const { selection, doc, schema } = state
+
+  let insertPos: number
+  if (selection instanceof NodeSelection) {
+    // 选中的是原子块（骰子/图片等）：插到它后面，而不是替换它
+    insertPos = selection.to
+  } else if (selection.$from.depth >= 1) {
+    // 光标在正文块内：插到当前顶层块（当前行）之后
+    insertPos = selection.$from.after(1)
+  } else {
+    insertPos = selection.$from.pos
+  }
+
+  let node: PMNode
+  try {
+    node = PMNode.fromJSON(schema, nodeJSON)
+  } catch {
+    // 退回到原有行为，避免异常数据导致无法插入
+    insertBlockAndKeepCaret(editor, nodeJSON)
+    return
+  }
+
+  const tr = state.tr.insert(insertPos, node)
+  const afterPos = insertPos + node.nodeSize
+  const afterNode = tr.doc.nodeAt(afterPos)
+  let caretPos: number
+  if (afterNode && afterNode.isTextblock) {
+    caretPos = afterPos + 1
+  } else {
+    const paragraph = schema.nodes.paragraph.createAndFill()
+    if (paragraph) {
+      tr.insert(afterPos, paragraph)
+      caretPos = afterPos + 1
+    } else {
+      caretPos = Math.min(afterPos, tr.doc.content.size)
+    }
+  }
+  tr.setSelection(TextSelection.near(tr.doc.resolve(caretPos)))
+  editor.view.dispatch(tr.scrollIntoView())
+}
+
 export function createAnkeCommands(deps: AnkeCommandsDeps): RichTextEditorCommands {
   const getEditor = () => deps.getEditor()
 
@@ -153,7 +202,8 @@ export function createAnkeCommands(deps: AnkeCommandsDeps): RichTextEditorComman
       const editor = getEditor()
       if (!editor) return
       const blockId = payload?.config?.id || Math.random().toString(36).slice(2, 10)
-      insertBlockAndKeepCaret(editor, {
+      // 骰子始终插入到光标所在行/选中块的下一行，避免覆盖已选中的骰子或正文
+      insertBlockOnNextLine(editor, {
         type: 'diceCard',
         attrs: { blockId, payload: JSON.stringify(payload) },
       })

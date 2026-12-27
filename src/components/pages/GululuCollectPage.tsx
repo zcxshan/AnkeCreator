@@ -15,7 +15,12 @@ import type { ManualFormatConfig, SectionMode } from '../../utils/ankeCollect';
 import { AdvancedFormatSection } from '../anke/AdvancedFormatSection';
 import { AnkeProgressBar } from './AnkeProgressBar';
 import { webSaveStoryAsFile } from '../../utils/storyFileIO';
-import { isElectron } from '../../utils/platform';
+import { isElectron, isCapacitor } from '../../utils/platform';
+import {
+  onGululuCollectProgress,
+  fetchGululuBookInfoAny,
+  cancelGululuCollectAny,
+} from '../../utils/mobileCrawler';
 import { Icon } from '../common/Icon';
 
 interface GululuCollectPanelProps {
@@ -49,10 +54,10 @@ export function GululuCollectPanel({ onClose }: GululuCollectPanelProps) {
   const [retrying, setRetrying] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' | 'info' } | null>(null);
 
-  // 进度监听
+  // 进度监听（桌面 IPC / 安卓本机抓取事件）
   useEffect(() => {
     if (!running) return;
-    const off = (window as any).electronAPI?.onGululuCollectProgress?.((p: any) => {
+    const off = onGululuCollectProgress((p: any) => {
       setProgress({ current: p.current, total: p.total });
       setProgressMsg(p.message);
     });
@@ -82,9 +87,9 @@ export function GululuCollectPanel({ onClose }: GululuCollectPanelProps) {
     }
     setDetecting(true);
     try {
-      const res = await (window as any).electronAPI?.fetchGululuBookInfo?.(urlTrim);
+      const res = await fetchGululuBookInfoAny(urlTrim);
       if (!res || !res.ok) {
-        showToast(`检测失败：${res?.error || '主进程不可用'}`, 'error');
+        showToast(`检测失败：${res?.error || '抓取服务不可用'}`, 'error');
         return;
       }
       if (res.totalFloors && res.totalFloors > 0) {
@@ -101,7 +106,7 @@ export function GululuCollectPanel({ onClose }: GululuCollectPanelProps) {
   };
 
   const handleCancel = () => {
-    (window as any).electronAPI?.cancelGululuCollect?.();
+    cancelGululuCollectAny();
   };
 
   const handleStart = async () => {
@@ -279,14 +284,14 @@ export function GululuCollectPanel({ onClose }: GululuCollectPanelProps) {
   const inputClass =
     'w-full px-3.5 py-2 text-sm rounded-lg outline-none transition-all bg-[var(--bg-input)] border border-[var(--border-color)] text-[var(--text-primary)] focus:border-[var(--accent)] disabled:opacity-50';
 
-  // 非 Electron 桌面端不支持
-  if (!isElectron) {
+  // 安卓端已支持本机抓取（CapacitorHttp 绕过 CORS），仅纯浏览器环境不支持
+  if (!isElectron && !isCapacitor) {
     return (
       <div className="min-h-full w-full flex flex-col items-center justify-center p-8 bg-[var(--bg-base)] text-[var(--text-primary)]">
         <div className="text-center max-w-sm">
           <div className="flex justify-center mb-3"><Icon name="smartphone" size={40} /></div>
-          <p className="font-medium text-[var(--text-primary)]">移动端暂不支持收集骨碌碌安科</p>
-          <p className="text-sm mt-1 text-[var(--text-secondary)]">请在桌面端（Electron）使用此功能</p>
+          <p className="font-medium text-[var(--text-primary)]">当前环境不支持收集骨碌碌安科</p>
+          <p className="text-sm mt-1 text-[var(--text-secondary)]">请使用桌面版或安卓 App（浏览器受跨域限制）</p>
         </div>
       </div>
     );

@@ -118,7 +118,7 @@ export function OutlineEditor() {
     >
       {/* 顶部标题栏 */}
       <header
-        className="bg-[var(--bg-card)] border-[color:var(--border-color)] shrink-0 flex items-center gap-3 px-6 py-4 border-b"
+        className="bg-[var(--bg-card)] border-[color:var(--border-color)] shrink-0 flex flex-wrap items-center gap-2 sm:gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b"
       >
         <span className="shrink-0">
           <Icon name={payload.target_type === 'volume' ? 'bookText' : 'fileText'} size={18} />
@@ -136,7 +136,7 @@ export function OutlineEditor() {
       {/* 编辑区 */}
       <main className="flex-1 overflow-hidden flex flex-col">
         <div className="flex-1 overflow-y-auto">
-          <div className="max-w-[780px] mx-auto px-8 py-6">
+          <div className="max-w-[780px] mx-auto px-4 sm:px-8 py-4 sm:py-6">
             <textarea
               value={localBody}
               onChange={(e) => setLocalBody(e.target.value)}

@@ -19,8 +19,8 @@ export function parseBatchEntries(text: string): { key: string; value: string }[
     for (const seg of trimmedLine.split(',')) {
       const segTrim = seg.trim();
       if (!segTrim) continue;
-      // 第一个冒号分隔 key/value
-      const colonIdx = segTrim.indexOf(':');
+      // 第一个冒号（含全角）分隔 key/value
+      const colonIdx = segTrim.search(/[:：]/);
       if (colonIdx <= 0) continue;  // 必须有冒号且 key 非空
       const key = segTrim.slice(0, colonIdx).trim();
       const value = segTrim.slice(colonIdx + 1).trim();
