@@ -945,7 +945,7 @@ async function searchNgaAnke(
           tidTimestamps.set(tm[1], ts)
         }
       }
-      let text = stripHtmlTags(tm[2])
+      const text = stripHtmlTags(tm[2])
       let alt = ''
       if (!text) {
         const attrMatch = tm[0].match(/\b(?:alt|title)=["']([^"]*)["']/i)

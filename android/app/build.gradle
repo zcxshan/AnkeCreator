@@ -13,9 +13,9 @@ android {
         applicationId "com.ankecreator.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // 与 package.json 的 version(4.0.0) 对齐，避免安装包显示的版本落后于实际版本
-        versionCode 400
-        versionName "4.0.0"
+        // 与 package.json 的 version(5.0.0) 对齐，避免安装包显示的版本落后于实际版本
+        versionCode 500
+        versionName "5.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -48,44 +48,3 @@ android {
 
             // 2. 获取版本号 (对应 defaultConfig 中的 versionName)
             def versionName = variant.versionName
-
-            // 3. 获取构建类型 (release 或 debug)
-            def buildType = variant.buildType.name
-
-            // 4. 拼接新文件名
-            // 最终效果示例：安客创作-1.0-release.apk
-            def newApkName = "${appName}-${versionName}-${buildType}.apk"
-
-            outputFileName = newApkName
-        }
-    }
-}
-
-repositories {
-    flatDir{
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
-    }
-}
-
-dependencies {
-    implementation fileTree(include: ['*.jar'], dir: 'libs')
-    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
-    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
-    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
-    implementation project(':capacitor-android')
-    testImplementation "junit:junit:$junitVersion"
-    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
-    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
-    implementation project(':capacitor-cordova-android-plugins')
-}
-
-apply from: 'capacitor.build.gradle'
-
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
-    }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
-}

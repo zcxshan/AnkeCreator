@@ -28,37 +28,25 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import type { CharacterTemplate, CharacterVariant } from '../src/types';
-import { appendUrlRecord, removeUrlRecord } from '../src/utils/urlRecordStore';
-import { migrateV13RootFolderBug } from '../src/utils/migrateImageLibraryRootFolder';
-import { syncDiskToDbPure, type SyncDiskToDbResult } from '../src/utils/syncDiskToDb';
 import {
   getDataDir as getDataDirFromPaths,
   getStoriesDir,
   getTrashDir,
   getTemplatesDir,
-  getImagesDir,
-  getSectionsDir,
   migrateFromUserDataIfNeeded,
 } from './paths';
 import {
   readStoryDirectoryAt,
-  writeStoryDirectoryAt,
-  type DirectoryPayload,
 } from './data-core/storyStore';
 import {
   readStoryManifest,
   readSectionFromManifest,
   readEntityFromManifest,
   writeStoryManifest,
-  type StoryEntityName,
-  type StoryManifest,
 } from './data-core/manifest';
 import { writeJsonAtomic } from './data-core/atomicJson';
 import {
   getStoryDir,
-  getLegacyBundlePath,
-  getLegacyBundleBakPath,
 } from './data-core/storyPaths';
 import {
   resolveStorageLayout,
@@ -75,7 +63,6 @@ import {
   healStoryDirectoryAt,
 } from './data-core/storyHeal';
 import { repairEmptySectionContent } from './data-core/sectionRepair';
-import { validateLocalUrlForFileOp } from '../src/utils/parseLocalUrl';
 import { seedMaterialSitesIfEmpty } from './data-core/materialSiteStore';
 import { cleanupStoryFromFavorites } from './data-core/favoriteStore';
 import {
@@ -136,22 +123,12 @@ import {
   serializeJSON,
   getDataDir,
   storyFilePath,
-  storyBakPath,
   trashedStoryFilePath,
   templateFilePath,
-  templateBakPath,
   dataFilePath,
-  loadJSONWithRecovery,
-  backupFileForRollback,
-  saveJSONWithBackup,
-  loadGlobalJSON,
   saveGlobalJSON,
-  readTemplateFile,
   writeTemplateFile,
-  sectionContentFilePath,
-  sectionContentBakPath,
   readSectionContentFile,
-  writeSectionContentFile,
   deleteSectionContentFile,
   type SectionContentFile,
 } from './data-core/fileStore';
@@ -330,7 +307,6 @@ function migrateStorySectionSidecars(storyId: string): void {
 
 /** 旧格式 → per-story 文件迁移 */
 function migrateFromOldFormatIfNeeded(): void {
-  const oldDataDir = path.join(getDataDirFromPaths(), '..', 'AnkeCreatorData');
   // 检查旧目录是否存在（注意：getDataDir 已改为 data/，旧目录是同级 AnkeCreatorData/）
   // 实际旧路径是 <dataRoot>/AnkeCreatorData/
   const dataRoot = path.dirname(getDataDirFromPaths());
@@ -1366,7 +1342,7 @@ export function updateSection(id: string, patch: Partial<SectionRow>): Promise<S
     const contentChanged = patch.content !== undefined;
     const bbcodeChanged = patch.bbcode !== undefined;
     const now = nowISO();
-    let row: SectionRow = { ...prevRow, ...patch, updated_at: now };
+    const row: SectionRow = { ...prevRow, ...patch, updated_at: now };
     if (contentChanged) row.word_count = countWordsInHtml(patch.content ?? null);
     let sectionWrite: StorySectionContentWrite | undefined;
     if (contentChanged || bbcodeChanged) {

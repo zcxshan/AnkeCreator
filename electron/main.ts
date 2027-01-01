@@ -268,7 +268,7 @@ if (runDiag()) {
         const regFlag = path.join(newDataDir, '.migrated-from-registry')
         const appDataFlag = path.join(newDataDir, '.migrated-from-appdata')
         if (fs.existsSync(regFlag) || fs.existsSync(appDataFlag)) {
-          let flagPath = fs.existsSync(regFlag) ? regFlag : appDataFlag
+          const flagPath = fs.existsSync(regFlag) ? regFlag : appDataFlag
           try {
             const flagData = JSON.parse(fs.readFileSync(flagPath, 'utf-8'))
             // 只在「实际发生了复制」的情况下提示(skipped 标记不弹)

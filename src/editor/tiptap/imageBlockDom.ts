@@ -60,8 +60,9 @@ export function attachImageErrorHandler(
       img.style.minHeight = '';
       img.style.background = '';
       img.setAttribute('alt', '');
-      img.nextElementSibling?.classList?.contains('img-error-hint') &&
-        img.nextElementSibling?.remove();
+      if (img.nextElementSibling?.classList?.contains('img-error-hint')) {
+        img.nextElementSibling.remove();
+      }
       img.src = next;
       return;
     }

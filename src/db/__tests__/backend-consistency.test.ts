@@ -72,7 +72,7 @@ async function runScenario(db: any): Promise<ScenarioResult> {
     content: '<p>abc</p><div data-type="dice-card">1d100=42</div>',
   });
 
-  let sections = await db.listSections(chapter.id);
+  const sections = await db.listSections(chapter.id);
 
   await db.updateSection(s1.id, { content: '<p>改写</p>' });
   const updatedContent = await db.getSectionContent(s1.id);

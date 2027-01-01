@@ -40,7 +40,6 @@ export interface ScanOptions {
  */
 export function scanImageDir(opts: ScanOptions): ScannedImage[] {
   // 延迟依赖：fs 在测试时可被 mock；用 require 而非 import 以避免 ESM 问题
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   const fs = require('fs') as typeof import('fs')
 
   const folderName = opts.folderName

@@ -60,7 +60,6 @@ const storyState = {
   activeStoryId: 'story-1',
   activeChapterId: 'ch-1',
   activeSectionId: 'sec-1',
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
 } as any;
 
 vi.mock('../../store/storyStore', () => ({
@@ -161,7 +160,6 @@ vi.mock('../../db/index', () => ({
   listCharacterRelations: vi.fn(),
   listOutline: vi.fn(),
   getOutline: vi.fn(),
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
 } as any));
 
 // ---------- Sub-component mocks ----------
@@ -169,7 +167,6 @@ vi.mock('../../db/index', () => ({
 // S9 起 VisualEditorPane 的渲染目标已切换到 Tiptap 内核，此处 mock 新模块路径
 vi.mock('../../editor/tiptap/TiptapEditorPane', () => ({
   TiptapEditorPane: () => <div data-testid="rich-text-editor" />,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
 } as any));
 
 // BBCodeEditor 是 EditorPage.tsx 内部局部组件，无法用 vi.mock 拦截

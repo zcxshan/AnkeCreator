@@ -1,0 +1,15 @@
+node_modules
+dist
+dist-electron
+release
+build
+android
+ios
+data
+coverage
+.pnpm-store
+pnpm-lock.yaml
+*.min.js
+*.min.css
+docs/superpowers
+tsconfig*.tsbuildinfo

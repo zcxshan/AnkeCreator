@@ -47,6 +47,7 @@ scripts/*
 !scripts/generate-icon.js
 !scripts/clear-icon-cache.js
 !scripts/generate-keystore.js
+!scripts/smoke-electron.mjs
 
 # IDE / AI 助手配置 — 完全忽略
 .trae/

@@ -222,7 +222,6 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
     if (open && isElectron) {
       void refreshDataInfo();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const handleOpenDataDir = async () => {

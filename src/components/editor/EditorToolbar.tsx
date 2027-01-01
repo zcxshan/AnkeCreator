@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import type { Editor } from '@tiptap/core';
 import { useEditorState } from '@tiptap/react';
 import {
@@ -32,7 +32,6 @@ import {
   NGA_DEFAULT_FONT_SIZE,
   NGA_DEFAULT_COLOR,
   NGA_DEFAULT_IMAGE_SIZE,
-  ngaColorToCSS,
   percentToCssFontSize,
 } from '../../types';
 import {
@@ -44,8 +43,6 @@ import {
 } from '../../editor/tiptap/selectionPredicates';
 import { createAnkeToolbarCommands, type AnkeToolbarCommands } from '../../editor/tiptap/toolbarCommands';
 import { useEditorStore } from '../../store/editorStore';
-import { useSettingStore } from '../../store/settingStore';
-import { useToastStore } from '../../store/toastStore';
 import { useDiceStore } from '../../store/diceStore';
 // 改动 2：夜间模式感知（字色下拉弹窗的黑色色块翻转）
 import { useThemeStore } from '../../store/themeStore';

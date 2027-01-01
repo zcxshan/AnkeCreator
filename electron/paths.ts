@@ -104,6 +104,18 @@ export function getDefaultDataDir(): string {
  */
 export function getDataRoot(): string {
   if (_dataRoot) return _dataRoot
+  // 冒烟/自动化测试可通过环境变量强制使用隔离数据目录
+  const envDataDir = process.env.ANKE_DATA_DIR?.trim()
+  if (envDataDir) {
+    _dataRoot = path.resolve(envDataDir)
+    try {
+      if (!fs.existsSync(_dataRoot)) fs.mkdirSync(_dataRoot, { recursive: true })
+    } catch (e) {
+      console.error('[paths] 创建隔离数据目录失败:', e)
+    }
+    console.log('[paths] 数据目录：', _dataRoot, '(ANKE_DATA_DIR)')
+    return _dataRoot
+  }
   if (app.isPackaged) {
     const configured = readConfiguredDataDir()
     if (configured && isPathWritable(configured)) {

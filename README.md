@@ -40,11 +40,11 @@
 
 | 平台 | 状态 | 打包命令 | 产物 |
 | --- | --- | --- | --- |
-| **Windows** | ✅ 主推 | `npm run build:win` | `release/*.exe` |
-| **Android** | ✅ 移动端 | `npm run cap:build:apk` | `android/app/build/outputs/apk/*.apk` |
+| **Windows** | ✅ 主推 | `pnpm build:win` | `release/*.exe` |
+| **Android** | ✅ 移动端 | `pnpm cap:build:apk` | `android/app/build/outputs/apk/*.apk` |
 | **macOS** | ⏳ 暂缓 | — | — |
 | **Linux** | ⏳ 暂缓 | — | — |
-| **Web** | ⚠️ 实验性 | `npm run build-web` | `dist/` |
+| **Web** | ⚠️ 实验性 | `pnpm build-web` | `dist/` |
 
 > 移动端打包代码全部受 `isElectron` / `isWeb` 检查保护（`src/utils/platform.ts`），不影响 Windows 功能。
 
@@ -53,42 +53,46 @@
 ### 环境要求
 
 - Node.js >= 18
-- npm >= 9
-- Android 打包需要：JDK 17 + Android SDK + Gradle（通过 `npm run cap:open:android` 打开 Android Studio）
+- pnpm >= 9（仓库使用 pnpm，packageManager 已锁定版本）
+- Android 打包需要：JDK 17 + Android SDK + Gradle（通过 `pnpm cap:open:android` 打开 Android Studio）
 
 ### 安装依赖
 
 ```bash
-pnpm install
+ppnpm install
 ```
 
 ### 开发模式
 
 ```bash
-npm run dev          # 启动 Vite + Electron，自动 reload
+pnpm dev          # 启动 Vite + Electron，自动 reload
 ```
 
 ### 打包命令
 
 | 命令 | 用途 |
 | --- | --- |
-| `npm run build:win` | **Windows 安装包**（NSIS + x64 + 桌面快捷方式 + 协议关联） |
-| `npm run build` | 编译 + Vite + electron-builder 全套 |
-| `npm run build:icons` | 从 PNG 生成 ICO 图标（脚本：`scripts/generate-icon.js`） |
-| `npm run build:full` | 完整流程（图标生成 → 编译 → 打包 → 清缓存） |
-| `npm run build-web` | 仅前端构建（用于 Capacitor） |
-| `npm run cap:sync` | 同步 web 产物到 Capacitor |
-| `npm run cap:open:android` | 打开 Android Studio |
-| `npm run cap:build:apk` | **Android Debug APK**（`assembleDebug`） |
-| `npm run cap:build:apk:release` | **Android Release APK**（`assembleRelease`，已签名） |
-| `npm run keystore:gen` | **生成 Android release keystore**（首次打包前必跑） |
-| `npm run preview` | Vite 预览构建产物 |
+| `pnpm build:win` | **Windows 安装包**（NSIS + x64 + 桌面快捷方式 + 协议关联） |
+| `pnpm build` | 编译 + Vite + electron-builder 全套 |
+| `pnpm build:icons` | 从 PNG 生成 ICO 图标（脚本：`scripts/generate-icon.js`） |
+| `pnpm build:full` | 完整流程（图标生成 → 编译 → 打包 → 清缓存） |
+| `pnpm build-web` | 仅前端构建（用于 Capacitor） |
+| `pnpm cap:sync` | 同步 web 产物到 Capacitor |
+| `pnpm cap:open:android` | 打开 Android Studio |
+| `pnpm cap:build:apk` | **Android Debug APK**（`assembleDebug`） |
+| `pnpm cap:build:apk:release` | **Android Release APK**（`assembleRelease`，已签名） |
+| `pnpm keystore:gen` | **生成 Android release keystore**（首次打包前必跑） |
+| `pnpm preview` | Vite 预览构建产物 |
+| `pnpm lint` | ESLint 检查（渐进式门禁，当前 0 error / 既有 warning 逐步清理） |
+| `pnpm lint:fix` | 自动修复可修复的 ESLint 问题 |
+| `pnpm format` | 使用 Prettier 格式化（建议只对改动文件执行，不做全库一次性格式化） |
+| `pnpm smoke:electron` | Electron 本地 UI 冒烟（先运行 `pnpm build-web`，隔离临时数据目录） |
 
 ### Windows 打包产物
 
 ```
 release/
-└── 安科作者助手-4.0.0-x64.exe    # NSIS 安装包
+└── 安科作者助手-5.0.0-x64.exe    # NSIS 安装包
 ```
 
 ### Android 本地签名
@@ -96,7 +100,7 @@ release/
 首次打包 Android 前需生成 release 签名 keystore：
 
 ```bash
-npm run keystore:gen       # 交互式生成（密码、DN、有效期）
+pnpm keystore:gen       # 交互式生成（密码、DN、有效期）
 ```
 
 产物：
@@ -113,7 +117,7 @@ npm run keystore:gen       # 交互式生成（密码、DN、有效期）
 - **Android**：WebView IndexedDB（位于应用私有目录 `/data/data/com.ankecreator.app/`，清数据即清空作品）
 - **Web 模式**：浏览器 IndexedDB（`anke-creator` 库）
 
-> 正文按节拆到 `data/sections/<sectionId>.json`（content / bbcode / word_count），作品文件只存元数据；`data/snapshots/<YYYY-MM-DD>/` 保留最近 7 天自动快照。
+> 正文按节拆到 `data/sections/<sectionId>.json`（content / bbcode / word_count），作品以 `data/stories/<storyId>/` 目录形式存储并保持兼容旧 bundle；`data/snapshots/<YYYY-MM-DD>/` 每日启动自动备份安科作品数据，仅保留最近 4 份快照。
 
 ## 项目结构
 

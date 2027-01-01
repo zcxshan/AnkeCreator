@@ -40,7 +40,6 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     // 红色 console.error 让 devtools 立即可见
-    // eslint-disable-next-line no-console
     console.error('[ErrorBoundary] Caught:', error, info.componentStack);
   }
 

@@ -6,7 +6,7 @@
 import type { Favorite } from '../types';
 
 // —— 内存降级（浏览器/Capacitor 环境） —— //
-let memoryFavorites: Favorite[] = [];
+const memoryFavorites: Favorite[] = [];
 let memoryAssociations: { story_id: string; favorite_id: string; added_at: string }[] = [];
 let nextId = 1;
 function memUuid(): string {

@@ -13,7 +13,7 @@
 import { useSettingStore } from '../store/settingStore'
 import { isElectron } from './platform'
 
-let _audioCache: Map<string, HTMLAudioElement> = new Map()
+const _audioCache: Map<string, HTMLAudioElement> = new Map()
 
 /**
  * 解析音频源 URL：优先用 IPC 读取用户上传的文件，回退到内置静态路径

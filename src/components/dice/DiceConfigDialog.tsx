@@ -594,7 +594,7 @@ function DiceStyleEditor({
               handleFontSizeChange(v);
             }}
             onBlur={() => {
-              let v = parseInt(fontSizeInput, 10);
+              const v = parseInt(fontSizeInput, 10);
               if (isNaN(v)) { setFontSizeInput(''); return; }
               const clamped = Math.max(20, Math.min(500, v));
               if (String(clamped) !== fontSizeInput) setFontSizeInput(String(clamped));

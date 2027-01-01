@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { useStoryStore } from '../../store/storyStore';
 import { useEditorStore } from '../../store/editorStore';
 import { flushDebouncedSave } from '../../store/editorStore';
@@ -8,8 +8,7 @@ import {
   useDiceHistoryStore,
   buildDiceHistoryRecord,
 } from '../../store/diceHistoryStore';
-import type { Section, DiceBlockPayloadV2 } from '../../types';
-import { NGA_DEFAULT_IMAGE_SIZE } from '../../types';
+import type { DiceBlockPayloadV2 } from '../../types';
 import * as db from '../../db/index';
 import { useSectionEditor } from '../../hooks/useSectionEditor';
 import { useStructureSync } from '../../hooks/useStructureSync';
@@ -17,13 +16,11 @@ import { DirectoryTree } from '../common/DirectoryTree';
 import { Icon, type IconName } from '../common/Icon';
 import { type RichTextEditorCommands } from '../../editor/tiptap/TiptapEditorPane';
 import { VisualEditorPane } from '../editor/VisualEditorPane';
-import { WordCount, computeSectionWordCount } from '../editor/WordCount';
+import { WordCount } from '../editor/WordCount';
 import { isDiceCardInEditor } from '../../editor/tiptap/diceLookup';
 import { createDiceId } from '../../utils/diceEngine';
-import { ConfirmDialog } from '../common/ConfirmDialog';
 import { useToastStore } from '../../store/toastStore';
 import { useSettingStore } from '../../store/settingStore';
-import { UploadProgressDialog } from '../common/UploadProgressDialog';
 import { SectionLoadingOverlay } from '../common/LoadingState';
 import { LocalModeBanner } from '../common/LocalModeBanner';
 import { validateBBCode, type BBCodeError } from '../../utils/bbcodeValidator';
@@ -31,7 +28,7 @@ import { bbcodeToHtml } from '../../utils/ngaBBCodeToHtml';
 import { htmlToNGABBCode } from '../../utils/ngaHtmlToBBCode';
 import { exportSectionAsImages } from '../../utils/sectionImageExport';
 import { askConfirm } from '../common/confirmPrompt';
-import { isCapacitor, isElectron } from '../../utils/platform';
+import { isElectron } from '../../utils/platform';
 import { BBCodeEditor } from '../editor/BBCodeEditor';
 import { RightPanel } from '../editor/EditorRightPanel';
 import { EditorBreadcrumb, BottomStatusBar } from '../editor/EditorStatusBar';
@@ -73,7 +70,6 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
     activeSectionId,
     expandedVolumeIds,
     expandedChapterIds,
-    outlines,
     createVolume,
     createVolumeAt,
     createChapter,
@@ -309,7 +305,6 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
     updateForViewport();
     window.addEventListener('resize', updateForViewport);
     return () => window.removeEventListener('resize', updateForViewport);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const {
@@ -757,8 +752,6 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
     return () => window.clearInterval(timer);
   }, [section?.id]);
 
-  // 显示用字数：从 sectionStats 读取，切换节/加载中自动保留旧值避免跳变为 0
-  const displayWordCount = section?.id ? (sectionStats[section.id]?.words || 0) : 0;
 
   const handleTitleEditCommit = () => {
     const trimmed = titleInput.trim();
