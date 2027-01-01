@@ -10,6 +10,7 @@ import {
   type StoryEntityName,
   type StoryManifest,
 } from './manifest'
+import { clearStoryDirty, markStoryDirty } from './storyHeal'
 
 export interface SectionFileRow extends Record<string, unknown> {
   id: string
@@ -70,6 +71,7 @@ export function writeStoryDirectoryAt(
   const writeAtomic = ops.writeAtomic ?? writeJsonAtomic
   const oldManifest = readStoryManifest(storyRoot)
   fs.mkdirSync(path.join(storyRoot, 'sections'), { recursive: true })
+  markStoryDirty(storyRoot, 'full-write')
   const written: string[] = []
   const files = {} as Record<StoryEntityName, ManifestEntry>
 
@@ -126,6 +128,7 @@ export function writeStoryDirectoryAt(
     sections,
   }
   writeStoryManifest(storyRoot, manifest)
+  clearStoryDirty(storyRoot)
   written.push('manifest.json')
   return written
 }

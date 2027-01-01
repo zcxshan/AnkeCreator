@@ -1,5 +1,4 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { Minimize2, Maximize2 } from 'lucide-react';
 import { useStoryStore } from '../../store/storyStore';
 import { useEditorStore } from '../../store/editorStore';
 import { flushDebouncedSave } from '../../store/editorStore';
@@ -16,23 +15,12 @@ import { useSectionEditor } from '../../hooks/useSectionEditor';
 import { useStructureSync } from '../../hooks/useStructureSync';
 import { DirectoryTree } from '../common/DirectoryTree';
 import { Icon, type IconName } from '../common/Icon';
-import { DiceConfigDialog } from '../dice/DiceConfigDialog';
-import { CharacterPanel } from '../character/CharacterEditor';
 import { type RichTextEditorCommands } from '../../editor/tiptap/TiptapEditorPane';
 import { VisualEditorPane } from '../editor/VisualEditorPane';
 import { WordCount, computeSectionWordCount } from '../editor/WordCount';
 import { isDiceCardInEditor } from '../../editor/tiptap/diceLookup';
-import {
-  createDiceId,
-  validateOptionPointValues,
-  validateOptionCoverage,
-  compressValuesToDisplay,
-} from '../../utils/diceEngine';
-import { OutlineTree } from '../outline/OutlineTree';
-import { OutlineEditor } from '../outline/OutlineEditor';
-import { SyncDialog } from '../common/SyncDialog';
+import { createDiceId } from '../../utils/diceEngine';
 import { ConfirmDialog } from '../common/ConfirmDialog';
-import { Modal } from '../common/Modal';
 import { useToastStore } from '../../store/toastStore';
 import { useSettingStore } from '../../store/settingStore';
 import { UploadProgressDialog } from '../common/UploadProgressDialog';
@@ -44,14 +32,10 @@ import { htmlToNGABBCode } from '../../utils/ngaHtmlToBBCode';
 import { exportSectionAsImages } from '../../utils/sectionImageExport';
 import { askConfirm } from '../common/confirmPrompt';
 import { isCapacitor, isElectron } from '../../utils/platform';
-import { Keyboard } from '@capacitor/keyboard';
 import { BBCodeEditor } from '../editor/BBCodeEditor';
 import { RightPanel } from '../editor/EditorRightPanel';
 import { EditorBreadcrumb, BottomStatusBar } from '../editor/EditorStatusBar';
-import { NgaLinkDialog } from '../editor/NgaLinkDialog';
-import { NgaSendDialog } from '../editor/NgaSendDialog';
-import { NgaUpdateDialog, type NgaUpdateMeta } from '../editor/NgaUpdateDialog';
-import { NgaScheduleDialog } from '../editor/NgaScheduleDialog';
+import type { NgaUpdateMeta } from '../editor/NgaUpdateDialog';
 import { useNgaScheduleStore } from '../../store/ngaSchedulerStore';
 import { NGA_LINK_UPDATED_EVENT } from '../../utils/ngaScheduleRunner';
 import {
@@ -60,6 +44,16 @@ import {
   type IncomingSection,
 } from '../../utils/ngaAppendSections';
 import { EMPTY_NGA_LINK, type StoryNgaLink } from '../../types/nga';
+import {
+  validateOptionDiceForInsert,
+  countWordsFromHtml,
+  countWordsAndDice,
+  ResizeHandle,
+  formatFocusDuration,
+} from './editor-page/helpers';
+import { useEditorFocusMode } from './editor-page/useEditorFocusMode';
+import { EditorPageDialogs, FocusModeOverlay } from './editor-page/EditorPageOverlays';
+export { countWordsAndDice };
 
 interface EditorPageProps {
   onBack: () => void;
@@ -67,138 +61,6 @@ interface EditorPageProps {
 }
 
 type EditorPanelKey = 'outline' | 'character';
-
-/** 校验选项骰子是否可以插入编辑界面；返回 null 表示通过 */
-function validateOptionDiceForInsert(payload: DiceBlockPayloadV2): string | null {
-  const cfg = payload?.config;
-  if (!cfg || cfg.kind !== 'option') return null;
-  const faces = Math.max(1, Math.floor(cfg.faces ?? 2));
-  const options = cfg.options ?? [];
-  const pointError = validateOptionPointValues(options, faces);
-  if (pointError) return pointError;
-  const coverage = validateOptionCoverage(options, faces);
-  if (!coverage.ok) {
-    const parts: string[] = [];
-    if (coverage.missing.length > 0) parts.push(`缺: ${compressValuesToDisplay(coverage.missing)}`);
-    if (coverage.overlaps.length > 0) parts.push(`重复: ${compressValuesToDisplay(coverage.overlaps)}`);
-    return `覆盖校验失败（${parts.join('，')}）`;
-  }
-  return null;
-}
-
-/** 基于 HTML 字符串统计字数（用于 contenteditable 编辑器）。
- * 规则：
- *  - 文本节点按非空白字符计数
- *  - 原子块（image-block / dice-card）各算 1 个"骰子/图片"项（不计入 words）
- *  - 返回 { words, dice }，dice 实际上是 "原子块总数"
- */
-function countWordsFromHtml(html: string): { words: number; dice: number } {
-  if (!html) return { words: 0, dice: 0 };
-  try {
-    const tmp = document.createElement('div');
-    tmp.innerHTML = html;
-    let words = 0;
-    let dice = 0;
-    const walker = document.createTreeWalker(tmp, NodeFilter.SHOW_ALL, {
-      acceptNode(node: Node): number {
-        if (node.nodeType === Node.ELEMENT_NODE) {
-          const el = node as HTMLElement;
-          if (
-            el.dataset?.type === 'image-block' ||
-            el.dataset?.type === 'dice-card'
-          ) {
-            dice++;
-            return NodeFilter.FILTER_REJECT;
-          }
-          return NodeFilter.FILTER_SKIP;
-        }
-        if (node.nodeType === Node.TEXT_NODE) {
-          return NodeFilter.FILTER_ACCEPT;
-        }
-        return NodeFilter.FILTER_SKIP;
-      },
-    });
-    let node: Node | null = walker.nextNode();
-    while (node) {
-      const text = (node.textContent || '').replace(/\s/g, '');
-      words += text.length;
-      node = walker.nextNode();
-    }
-    return { words, dice };
-  } catch {
-    return { words: 0, dice: 0 };
-  }
-}
-
-export function countWordsAndDice(json: any): { words: number; dice: number } {
-  let words = 0;
-  let dice = 0;
-  const walk = (node: any) => {
-    if (!node || typeof node !== 'object') return;
-    if (typeof node.text === 'string') {
-      words += node.text.replace(/\s/g, '').length;
-    }
-    if (node.type === 'dice-card' || node.type === 'dice') {
-      dice++;
-    }
-    if (Array.isArray(node.content)) {
-      node.content.forEach(walk);
-    }
-  };
-  walk(json);
-  return { words, dice };
-}
-
-/** VS Code 风格的可拖动分隔条 */
-function ResizeHandle({ onResize, side }: { onResize: (delta: number) => void; side: 'left' | 'right' }) {
-  const dragging = useRef(false);
-  const lastX = useRef(0);
-
-  const onMouseDown = (e: React.MouseEvent) => {
-    e.preventDefault();
-    dragging.current = true;
-    lastX.current = e.clientX;
-    document.body.style.cursor = 'col-resize';
-    document.body.style.userSelect = 'none';
-
-    const onMouseMove = (ev: MouseEvent) => {
-      if (!dragging.current) return;
-      const delta = ev.clientX - lastX.current;
-      lastX.current = ev.clientX;
-      onResize(side === 'left' ? delta : -delta);
-    };
-
-    const onMouseUp = () => {
-      dragging.current = false;
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-      document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('mouseup', onMouseUp);
-    };
-
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
-  };
-
-  return (
-    <div
-      className="w-[4px] cursor-col-resize bg-[var(--border-color)] shrink-0 hover:opacity-100 transition-opacity opacity-40"
-      onMouseDown={onMouseDown}
-      onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--accent)'; e.currentTarget.style.opacity = '1'; }}
-      onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--border-color)'; e.currentTarget.style.opacity = ''; }}
-    />
-  );
-}
-
-/** 专注计时器展示格式：不足 1 小时为 mm:ss，超过 1 小时为 hh:mm:ss */
-function formatFocusDuration(totalSec: number): string {
-  const sec = Math.max(0, Math.floor(totalSec));
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = sec % 60;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
-}
 
 export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
   const {
@@ -450,243 +312,20 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 移动端判断：Capacitor 原生 App 或窗口宽度 < 768px
-  const [isMobile, setIsMobile] = useState<boolean>(
-    () => isCapacitor || (typeof window !== 'undefined' && window.innerWidth < 768),
-  );
-  // 移动端：左抽屉开关
-  const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
-  // 移动端：右面板折叠开关（默认折叠，点击 tab 展开）
-  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
-  // 移动端：全屏专注编辑模式（键盘弹出时编辑区占据全部可视空间）
-  const [focusMode, setFocusMode] = useState(false);
-  // 移动端：键盘弹出检测（智能折叠面包屑/底状态条/右面板）
-  // Android 上 windowSoftInputMode=adjustNothing，visualViewport 不会变化，
-  // 因此以 @capacitor/keyboard 事件为主、visualViewport 兜底。
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const prevKeyboardOpenRef = useRef(false);
-  // 全屏专注编辑模式下的可视区域高度（跟随 visualViewport.height，避免被键盘遮挡）
-  const [focusModeViewportHeight, setFocusModeViewportHeight] = useState<number>(
-    typeof window !== 'undefined' && window.visualViewport
-      ? window.visualViewport.height
-      : typeof window !== 'undefined' ? window.innerHeight : 800
-  );
-  // 专注模式计时器：每次进入从 0 开始，仅展示不影响编辑
-  const [focusElapsedSec, setFocusElapsedSec] = useState(0);
-  useEffect(() => {
-    if (!focusMode) {
-      setFocusElapsedSec(0);
-      return;
-    }
-    setFocusElapsedSec(0);
-    const startedAt = Date.now();
-    const timerId = window.setInterval(() => {
-      setFocusElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
-    }, 1000);
-    return () => window.clearInterval(timerId);
-  }, [focusMode]);
-
-  // 专注模式全屏状态（左上角按钮按是否全屏显示不同图标）
-  const [isFocusFullscreen, setIsFocusFullscreen] = useState(false);
-  const focusFullscreenRef = useRef(false);
-  focusFullscreenRef.current = isFocusFullscreen;
-
-  useEffect(() => {
-    if (!focusMode) return;
-    let cancelled = false;
-    const api = window.electronAPI as unknown as {
-      isFullScreen?: () => Promise<boolean>;
-      onFullScreenStateChange?: (cb: (isFull: boolean) => void) => () => void;
-      toggleFullScreen?: () => void;
-    };
-    const syncFromDocument = () => {
-      // 没有 Electron 全屏桥接时（Web / Android），用 Fullscreen API 状态兜底
-      if (!api?.onFullScreenStateChange) {
-        setIsFocusFullscreen(!!document.fullscreenElement);
-      }
-    };
-    api
-      ?.isFullScreen?.()
-      .then((v) => {
-        if (!cancelled) setIsFocusFullscreen(!!v);
-      })
-      .catch(() => {});
-    const unsubscribe = api?.onFullScreenStateChange?.((v) => {
-      if (!cancelled) setIsFocusFullscreen(!!v);
-    });
-    document.addEventListener('fullscreenchange', syncFromDocument);
-    // 兜底：部分平台全屏切换不一定派发事件，窗口尺寸变化后回查真实全屏状态
-    let resizeTimer: number | undefined;
-    const onWindowResize = () => {
-      if (!api?.isFullScreen) return;
-      if (resizeTimer) window.clearTimeout(resizeTimer);
-      resizeTimer = window.setTimeout(() => {
-        api
-          .isFullScreen?.()
-          .then((v) => {
-            if (!cancelled) setIsFocusFullscreen(!!v);
-          })
-          .catch(() => {});
-      }, 120);
-    };
-    window.addEventListener('resize', onWindowResize);
-    return () => {
-      cancelled = true;
-      unsubscribe?.();
-      if (resizeTimer) window.clearTimeout(resizeTimer);
-      window.removeEventListener('resize', onWindowResize);
-      document.removeEventListener('fullscreenchange', syncFromDocument);
-      // 退出专注模式时，如果当前处于全屏则一并退出全屏
-      if (focusFullscreenRef.current) {
-        if (api?.toggleFullScreen) {
-          api.toggleFullScreen();
-        } else if (document.fullscreenElement) {
-          void document.exitFullscreen().catch(() => {});
-        }
-      }
-      setIsFocusFullscreen(false);
-    };
-  }, [focusMode]);
-
-  const toggleFocusFullscreen = async () => {
-    const api = window.electronAPI as unknown as {
-      toggleFullScreen?: () => void;
-      isFullScreen?: () => Promise<boolean>;
-    };
-    if (api?.toggleFullScreen) {
-      // 立即切换图标，随后回查主进程真实全屏状态兜底
-      const next = !focusFullscreenRef.current;
-      setIsFocusFullscreen(next);
-      api.toggleFullScreen();
-      const sync = () => {
-        api
-          .isFullScreen?.()
-          .then((v) => setIsFocusFullscreen(!!v))
-          .catch(() => {});
-      };
-      window.setTimeout(sync, 120);
-      window.setTimeout(sync, 420);
-      return;
-    }
-    try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-        setIsFocusFullscreen(false);
-      } else if (document.documentElement.requestFullscreen) {
-        await document.documentElement.requestFullscreen();
-        setIsFocusFullscreen(!!document.fullscreenElement);
-      }
-    } catch {
-      // 平台不支持 Fullscreen API 时忽略
-    }
-  };
-  useEffect(() => {
-    const onResize = () => setIsMobile(isCapacitor || window.innerWidth < 768);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-  useEffect(() => {
-    if (!isMobile) return;
-    let nativeHeight = 0;
-    const apply = () => {
-      const vvGap = window.visualViewport
-        ? window.innerHeight - window.visualViewport.height
-        : 0;
-      const isOpen = nativeHeight > 100 || vvGap > 100;
-      setKeyboardOpen(isOpen);
-      setFocusModeViewportHeight(
-        window.visualViewport ? window.visualViewport.height : window.innerHeight,
-      );
-      // 键盘弹出时自动收起右面板，避免挤占编辑区；
-      // 但焦点本来就在面板内（如在面板里输入搜索词）时保持展开，
-      // 否则面板会被卸载 → 焦点丢失 → 键盘收起，用户无法在面板里输入。
-      if (isOpen && mobilePanelOpen) {
-        const active = document.activeElement as HTMLElement | null;
-        const inPanel = !!active?.closest?.('[data-mobile-panel]');
-        if (!inPanel) setMobilePanelOpen(false);
-      }
-      // 键盘刚弹出时，把光标所在位置滚动到可视区内（布局收缩后容易把光标留在下方）
-      if (isOpen && !prevKeyboardOpenRef.current) {
-        window.setTimeout(() => {
-          try {
-            const sel = window.getSelection();
-            if (!sel || sel.rangeCount === 0) return;
-            const node = sel.getRangeAt(0).startContainer;
-            const el =
-              node.nodeType === Node.TEXT_NODE
-                ? (node.parentElement as HTMLElement | null)
-                : (node as HTMLElement);
-            el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-          } catch {
-            /* 忽略：选区不可用时不影响输入 */
-          }
-        }, 240);
-      }
-      prevKeyboardOpenRef.current = isOpen;
-    };
-    const listeners = isCapacitor
-      ? [
-          Keyboard.addListener('keyboardWillShow', (info) => {
-            nativeHeight = info.keyboardHeight;
-            apply();
-          }),
-          Keyboard.addListener('keyboardDidShow', (info) => {
-            nativeHeight = info.keyboardHeight;
-            apply();
-          }),
-          Keyboard.addListener('keyboardWillHide', () => {
-            nativeHeight = 0;
-            apply();
-          }),
-        ]
-      : [];
-    const vv = window.visualViewport;
-    if (vv) {
-      vv.addEventListener('resize', apply);
-      vv.addEventListener('scroll', apply);
-    }
-    return () => {
-      listeners.forEach((p) => p.then((l) => l.remove()).catch(() => {}));
-      if (vv) {
-        vv.removeEventListener('resize', apply);
-        vv.removeEventListener('scroll', apply);
-      }
-      prevKeyboardOpenRef.current = false;
-    };
-  }, [isMobile, mobilePanelOpen]);
-
-  // Android 物理返回键：优先关闭移动端抽屉/面板/专注模式，而不是直接退页或退出应用
-  useEffect(() => {
-    if (!isMobile) return;
-    const onAndroidBack = (e: Event) => {
-      if (leftDrawerOpen) {
-        e.preventDefault();
-        setLeftDrawerOpen(false);
-        return;
-      }
-      if (mobilePanelOpen) {
-        e.preventDefault();
-        setMobilePanelOpen(false);
-        return;
-      }
-      if (focusMode) {
-        e.preventDefault();
-        setFocusMode(false);
-      }
-    };
-    window.addEventListener('anke:android-back', onAndroidBack);
-    return () => window.removeEventListener('anke:android-back', onAndroidBack);
-  }, [isMobile, leftDrawerOpen, mobilePanelOpen, focusMode]);
-
-  // 专注模式：桌面端按 Esc 退出
-  useEffect(() => {
-    if (!focusMode) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setFocusMode(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [focusMode]);
+  const {
+    isMobile,
+    leftDrawerOpen,
+    setLeftDrawerOpen,
+    mobilePanelOpen,
+    setMobilePanelOpen,
+    focusMode,
+    setFocusMode,
+    keyboardOpen,
+    focusModeViewportHeight,
+    focusElapsedSec,
+    isFocusFullscreen,
+    toggleFocusFullscreen,
+  } = useEditorFocusMode();
 
   // 同步对话框状态（支持双向：目录→大纲、大纲→目录）
   // 目录 ↔ 大纲同步（状态与差异应用见 hooks/useStructureSync）
@@ -1901,233 +1540,86 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
         </div>
       )}
 
-      {/* 关联 NGA 帖子弹窗 */}
-      <NgaLinkDialog
-        open={ngaLinkOpen}
-        onClose={() => setNgaLinkOpen(false)}
-        storyId={activeStoryId}
-        link={ngaLink}
-        onChange={setNgaLink}
-      />
-
-      {/* 大纲 / 人物角色 弹窗 */}
-      <Modal
-        open={panelModal !== null}
-        onClose={() => setPanelModal(null)}
-        contentClassName="flex flex-col overflow-hidden w-[min(1120px,94vw)] h-[min(86vh,880px)] max-md:w-screen max-md:h-screen max-md:max-h-none max-md:rounded-none"
-      >
-        <header
-          className="flex items-center justify-between px-3 md:px-4 py-2 md:py-2.5 shrink-0"
-          style={{ background: 'var(--an-paper-2)', borderBottom: '3px solid var(--an-ink)' }}
-        >
-          <div className="text-[var(--an-ink)] flex items-center gap-1.5" style={{ fontFamily: 'var(--an-font-display)', fontSize: 16 }}>
-            <Icon name={panelModal === 'outline' ? 'pen' : 'users'} size={16} />
-            {panelModal === 'outline' ? '大纲' : '人物角色'}
-          </div>
-          <button
-            aria-label="关闭面板"
-            onClick={() => setPanelModal(null)}
-            className="w-8 h-8 flex items-center justify-center rounded-[10px] text-[var(--an-ink-soft)] hover:bg-[var(--an-pink-soft)] hover:text-[var(--an-ink)] transition-colors"
-            title="关闭"
-          >
-            ✕
-          </button>
-        </header>
-        <div className="flex-1 overflow-hidden min-h-0 flex flex-col md:flex-row">
-          {panelModal === 'character' && (
-            <CharacterPanel richTextEditorCommandsRef={richTextEditorCommandsRef} />
-          )}
-          {panelModal === 'outline' && (
-            <>
-              <OutlineTree
-                onJumpToChapter={(chapterId) => {
-                  setActiveChapter(chapterId);
-                  setPanelModal(null);
-                }}
-              />
-              <main className="bg-[var(--an-paper)] min-h-[0px] flex-1 flex flex-col overflow-hidden md:border-l-2 md:border-l-[color:var(--an-ink)]">
-                <div
-                  className="shrink-0 flex flex-wrap items-center justify-end gap-1.5 md:gap-2 px-2.5 md:px-4 py-2"
-                  style={{ background: 'var(--an-paper-2)', borderBottom: '2px solid var(--an-ink)', borderTop: '2px solid var(--an-ink)' }}
-                >
-                  <button
-                    onClick={() => structureSync.openDialog('outline')}
-                    className="an-btn an-btn--sm an-btn--mint text-[11px] md:text-xs"
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <Icon name="copy" size={13} />
-                      大纲 → 目录
-                    </span>
-                  </button>
-                  <button
-                    onClick={() => structureSync.openDialog('directory')}
-                    className="an-btn an-btn--sm an-btn--ghost text-[11px] md:text-xs"
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <Icon name="copy" size={13} />
-                      目录 → 大纲
-                    </span>
-                  </button>
-                </div>
-                <OutlineEditor />
-              </main>
-            </>
-          )}
-        </div>
-      </Modal>
-
-      {/* 发送至 NGA：选节 → BBCode 预览 → 二次确认 */}
-      <NgaSendDialog
-        open={ngaSendOpen}
-        onClose={() => setNgaSendOpen(false)}
+      <EditorPageDialogs
+        ngaLinkOpen={ngaLinkOpen}
+        onCloseNgaLink={() => setNgaLinkOpen(false)}
+        activeStoryId={activeStoryId}
+        ngaLink={ngaLink}
+        onChangeNgaLink={setNgaLink}
+        panelModal={panelModal}
+        onClosePanelModal={() => setPanelModal(null)}
+        commandsRef={richTextEditorCommandsRef}
+        onJumpToChapter={setActiveChapter}
+        onOpenStructureSync={structureSync.openDialog}
+        isElectron={isElectron}
+        ngaSendOpen={ngaSendOpen}
+        onCloseNgaSend={() => setNgaSendOpen(false)}
         volumes={volumes}
         chapters={chapters}
         sections={sections}
-        defaultSectionId={ngaSendSectionId ?? activeSectionId}
-        ngaLink={ngaLink}
-        sending={ngaSending}
-        isElectron={isElectron}
-        onOpenLink={() => {
+        ngaSendSectionId={ngaSendSectionId}
+        activeSectionId={activeSectionId}
+        ngaSending={ngaSending}
+        onSendOpenLink={() => {
           setNgaSendOpen(false);
           setNgaLinkOpen(true);
         }}
         resolveBbcode={resolveSectionBbcode}
-        onSend={performNgaSend}
-      />
-
-      {/* 从 NGA 更新：检测楼层 → 选范围/切分 → 追加到作品末尾 */}
-      <NgaUpdateDialog
-        open={ngaUpdateOpen}
-        onClose={() => setNgaUpdateOpen(false)}
-        threadUrl={ngaLink?.thread?.url ?? null}
-        cookies={ngaCookies ?? ''}
-        onAppend={handleAppendCollectedSections}
-      />
-
-      {/* 按时发布更新：选节 + 发布时间 → 到点自动发送至 NGA */}
-      <NgaScheduleDialog
-        open={ngaScheduleOpen}
-        onClose={() => setNgaScheduleOpen(false)}
-        storyId={activeStoryId}
+        performSend={performNgaSend}
+        ngaUpdateOpen={ngaUpdateOpen}
+        onCloseNgaUpdate={() => setNgaUpdateOpen(false)}
+        ngaCookies={ngaCookies}
+        onAppendCollectedSections={handleAppendCollectedSections}
+        ngaScheduleOpen={ngaScheduleOpen}
+        onCloseNgaSchedule={() => setNgaScheduleOpen(false)}
         storyTitle={story?.title || ''}
-        volumes={volumes}
-        chapters={chapters}
-        sections={sections}
-        ngaLink={ngaLink}
-        defaultSectionId={activeSectionId}
-        hasCookie={!!ngaCookies}
-        isElectron={isElectron}
-        onOpenLink={() => {
+        onScheduleOpenLink={() => {
           setNgaScheduleOpen(false);
           setNgaLinkOpen(true);
         }}
-      />
-
-      {/* Toast 提示 */}
-      {toast && (
-        <div
-          className="bg-[var(--text-primary)] text-[var(--bg-card)] absolute left-1/2 top-6 z-50 -translate-x-1/2 px-4 py-2 rounded-lg shadow-lg text-xs font-medium"
-        >
-          {toast}
-        </div>
-      )}
-
-      {/* 骰子配置弹窗 */}
-      <DiceConfigDialog
-        onSaveNew={(payload) => {
-          richTextEditorCommandsRef.current?.insertDice(payload as DiceBlockPayloadV2);
-        }}
-        onSaveEdit={(blockId, payload) => {
-          richTextEditorCommandsRef.current?.updateDiceBlock(blockId, payload);
-        }}
-      />
-
-      {/* 同步对话框（支持大纲→目录 和 目录→大纲 两个方向） */}
-      <SyncDialog
-        open={structureSync.open}
-        onClose={structureSync.close}
-        source={structureSync.source}
-        volumeDiffs={structureSync.volumeDiffs}
-        chapterDiffs={structureSync.chapterDiffs}
-        onConfirm={structureSync.applySync}
+        toast={toast}
+        syncOpen={structureSync.open}
+        onSyncClose={structureSync.close}
+        syncSource={structureSync.source}
+        syncVolumeDiffs={structureSync.volumeDiffs}
+        syncChapterDiffs={structureSync.chapterDiffs}
+        onSyncConfirm={structureSync.applySync}
       />
 
       {/* ===== 移动端全屏专注编辑模式 =====
           用户点 ⤢ 按钮进入，编辑器占据全部可视空间（键盘弹出时编辑区不被挤窄） */}
       {focusMode && section && activeChapter && (
-        <div
-          className="fixed top-0 left-0 right-0 z-50 flex flex-col"
-          style={{
-            // 键盘弹出时 fixed 浮层不随根容器收缩，需要自行减去键盘高度
-            height: keyboardOpen
-              ? 'calc(100dvh - var(--keyboard-height, 0px))'
-              : isMobile
-                ? focusModeViewportHeight
-                : '100dvh',
-            background: 'var(--bg-page)',
+        <FocusModeOverlay
+          isMobile={isMobile}
+          keyboardOpen={keyboardOpen}
+          focusModeViewportHeight={focusModeViewportHeight}
+          focusElapsedSec={focusElapsedSec}
+          isFocusFullscreen={isFocusFullscreen}
+          toggleFocusFullscreen={toggleFocusFullscreen}
+          onExit={() => setFocusMode(false)}
+          volumeTitle={activeVolume?.title || '未命名卷'}
+          chapterTitle={activeChapter.title}
+          sectionTitle={section.title}
+          formatDuration={formatFocusDuration}
+          editorMode={editorMode}
+          commandsRef={richTextEditorCommandsRef}
+          visualEditorRef={visualEditorRef}
+          bbcodeTextareaRef={bbcodeTextareaRef}
+          bbcodeDraft={bbcodeDraft}
+          onDiceRolled={handleDiceRolled}
+          onEditDiceBlock={handleEditDiceBlock}
+          onImageSelected={setSelectedImage}
+          onShowToast={setToast}
+          onSearchOpen={handleOpenSearchPanel}
+          onBbcodeChange={handleBbcodeChange}
+          onBbcodeDebouncedChange={handleBbcodeDebouncedChange}
+          onUndo={() => handleUndoRedoForBBCode('undo')}
+          onRedo={() => handleUndoRedoForBBCode('redo')}
+          onSwitchToPropertiesTab={() => {
+            setRightPanelTab('properties');
           }}
-        >
-          <header
-            className="bg-[var(--bg-card)] border-b border-b-[color:var(--border-color)] shrink-0 flex items-center gap-2 px-3 py-2"
-          >
-            <button
-              onClick={() => void toggleFocusFullscreen()}
-              className="text-[var(--an-ink-soft)] shrink-0 w-8 h-8 flex items-center justify-center rounded-[10px] transition-all duration-150 hover:bg-[var(--an-pink-soft)] hover:text-[var(--an-ink)] active:scale-90 active:bg-[var(--an-pink)] active:text-[#fff]"
-              title={isFocusFullscreen ? '退出全屏' : '进入全屏'}
-              aria-label={isFocusFullscreen ? '退出全屏' : '进入全屏'}
-            >
-              {isFocusFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-            </button>
-            <div className="flex-1 min-w-0">
-              <div className="text-[var(--text-primary)] text-sm font-semibold truncate">
-                {activeVolume?.title || '未命名卷'} - {activeChapter.title} - {section.title}
-              </div>
-            </div>
-            <span
-              className="shrink-0 inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-[16px] font-bold tabular-nums select-none pointer-events-none"
-              style={{ color: '#e5484d' }}
-              title="本次专注计时（每次进入专注模式从 0 开始）"
-              aria-label={`本次专注时长 ${formatFocusDuration(focusElapsedSec)}`}
-            >
-              <Icon name="clock" size={18} />
-              {formatFocusDuration(focusElapsedSec)}
-            </span>
-            <button aria-label="退出专注模式"
-              onClick={() => setFocusMode(false)}
-              className="text-[var(--an-ink-soft)] shrink-0 w-8 h-8 flex items-center justify-center rounded-[10px] transition-all duration-150 hover:bg-[var(--an-pink-soft)] hover:text-[var(--an-ink)] active:scale-90 active:bg-[var(--an-pink)] active:text-[#fff]"
-              title="退出专注模式"
-            >
-              <Icon name="x" size={14} />
-            </button>
-          </header>
-          <div className="flex-1 flex flex-col overflow-hidden min-h-0">
-            {editorMode === 'visual' ? (
-              <VisualEditorPane
-                commandsRef={richTextEditorCommandsRef}
-                editorRef={visualEditorRef}
-                onDiceRolled={handleDiceRolled}
-                onEditDiceBlock={handleEditDiceBlock}
-                onImageSelected={setSelectedImage}
-                onShowToast={setToast}
-                onSearchOpen={handleOpenSearchPanel}
-              />
-            ) : (
-              <BBCodeEditor
-                value={bbcodeDraft}
-                onChange={handleBbcodeChange}
-                onDebouncedChange={handleBbcodeDebouncedChange}
-                onUndo={() => handleUndoRedoForBBCode('undo')}
-                onRedo={() => handleUndoRedoForBBCode('redo')}
-                textareaRef={bbcodeTextareaRef}
-                onSearchOpen={() => {
-                  setRightPanelTab('properties');
-                }}
-              />
-            )}
-          </div>
-        </div>
+        />
       )}
     </div>
   );
 }
-

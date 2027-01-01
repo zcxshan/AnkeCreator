@@ -19,13 +19,20 @@
 /** 判定是否可能含有 PM 临时元素的快速检查子串 */
 const PM_MARKER = 'ProseMirror-';
 const PM_PLACEHOLDER_MARKER = 'mark-placeholder';
+const TABLE_WRAPPER_MARKER = 'tableWrapper';
+const SEARCH_HIGHLIGHT_MARKER = 'anke-search-match';
 
 /** 业务块节点类型：这些元素是文档模型的一部分，只清洗其 PM 痕迹，不整块删除 */
 const BUSINESS_BLOCK_TYPES = new Set(['image-block', 'audio-block', 'dice-card', 'collapse-block']);
 
 /** 快速路径：两类标记均不存在时无需解析 */
 function mayContainArtifacts(html: string): boolean {
-  return html.includes(PM_MARKER) || html.includes(PM_PLACEHOLDER_MARKER);
+  return (
+    html.includes(PM_MARKER) ||
+    html.includes(PM_PLACEHOLDER_MARKER) ||
+    html.includes(TABLE_WRAPPER_MARKER) ||
+    html.includes(SEARCH_HIGHLIGHT_MARKER)
+  );
 }
 
 /** 从元素上剥离 ProseMirror- 前缀 class，保留其它 class；无剩余 class 时移除属性 */
@@ -64,6 +71,26 @@ export function stripProseMirrorArtifacts(html: string): string {
   });
   parsed.querySelectorAll('[mark-placeholder]').forEach((el) => {
     el.remove();
+    removed += 1;
+  });
+  // Table 的 tableWrapper 是 NodeView 运行时包装层，不属于文档模型。
+  // 全选替换/覆盖表格后若 DOM 中残留空包装层，直接落库会污染正文并产生幽灵空行；
+  // 非空包装层也统一拆掉（渲染时 NodeView 会按需重新生成）。
+  parsed.querySelectorAll('div.tableWrapper').forEach((wrapper) => {
+    const table = wrapper.querySelector('table');
+    if (table) wrapper.replaceWith(table);
+    else wrapper.remove();
+    removed += 1;
+  });
+  // 搜索高亮是视图层 Decoration，不属于文档内容；序列化时解包，避免随自动保存落库。
+  parsed.querySelectorAll('.anke-search-match').forEach((highlight) => {
+    const parent = highlight.parentNode;
+    if (!parent) {
+      highlight.remove();
+      return;
+    }
+    while (highlight.firstChild) parent.insertBefore(highlight.firstChild, highlight);
+    highlight.remove();
     removed += 1;
   });
   if (removed === 0) return html;

@@ -793,7 +793,7 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
                     自动快照
                   </span>
                   <span className="text-[12px] text-[var(--text-muted)]">
-                    每日启动自动备份，保留最近 7 份
+                    每日启动自动备份安科作品数据，保留最近 4 份
                   </span>
                   <SettingsBtn
                     variant="primary"

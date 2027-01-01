@@ -13,10 +13,12 @@ import { askConfirm } from '../common/confirmPrompt';
 import { isCapacitor } from '../../utils/platform';
 import { getActiveAnkeEditor } from '../../editor/tiptap/activeEditor';
 import {
+  clearVisualSearch,
   findVisualMatches,
   replaceAllVisualMatches,
   replaceVisualMatch,
   selectVisualMatch,
+  setVisualSearch,
 } from '../../editor/tiptap/visualSearch';
 
 interface Props {
@@ -98,7 +100,7 @@ export function SearchPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuery]);
 
-  // 切换 editorMode 时重置
+  // 切换 editorMode 时重置；离开可视化模式时清掉搜索高亮
   useEffect(() => {
     setMatches([]);
     setMatchIndex(-1);
@@ -106,6 +108,8 @@ export function SearchPanel({
     setVisualCount(0);
     setVisualMatchIndex(-1);
     setReplaceCount(null);
+    const editor = getActiveAnkeEditor();
+    if (editor) clearVisualSearch(editor);
   }, [editorMode]);
 
   // 自动 focus 输入框（仅非移动端）
@@ -159,14 +163,39 @@ export function SearchPanel({
     });
   }, [query, bbcodeValue, editorMode]);
 
-  // 可视化模式：query 变化时重置状态
+  // 可视化模式：query 变化时实时高亮全部匹配（不依赖 DOM 选区，搜索框保持焦点也可见）
   useEffect(() => {
     if (editorMode !== 'visual') return;
-    setVisualFound(null);
-    setVisualCount(0);
-    setVisualMatchIndex(-1);
+    const q = query.trim();
+    const editor = getActiveAnkeEditor();
     setReplaceCount(null);
+    if (!q) {
+      if (editor) clearVisualSearch(editor);
+      setVisualFound(null);
+      setVisualCount(0);
+      setVisualMatchIndex(-1);
+      return;
+    }
+    if (!editor) {
+      setVisualFound(null);
+      setVisualCount(0);
+      setVisualMatchIndex(-1);
+      return;
+    }
+    const allMatches = findVisualMatches(editor, q);
+    setVisualFound(allMatches.length > 0);
+    setVisualCount(allMatches.length);
+    setVisualMatchIndex(-1);
+    setVisualSearch(editor, q, -1);
   }, [query, editorMode]);
+
+  // 面板卸载时清理搜索高亮
+  useEffect(() => {
+    return () => {
+      const editor = getActiveAnkeEditor();
+      if (editor) clearVisualSearch(editor);
+    };
+  }, []);
 
   // --- BBCode 模式查找 ---
   const highlightBBCodeMatch = (idx: number) => {
@@ -239,6 +268,7 @@ export function SearchPanel({
       targetIdx = (visualMatchIndex - 1 + allMatches.length) % allMatches.length;
     }
     selectVisualMatch(editor, allMatches, targetIdx);
+    setVisualSearch(editor, q, targetIdx);
     setVisualFound(true);
     setVisualCount(allMatches.length);
     setVisualMatchIndex(targetIdx);
@@ -295,12 +325,14 @@ export function SearchPanel({
     replaceVisualMatch(editor, q, replaceValue, idx);
     const after = findVisualMatches(editor, q);
     if (after.length === 0) {
+      setVisualSearch(editor, q, -1);
       setVisualFound(false);
       setVisualCount(0);
       setVisualMatchIndex(-1);
     } else {
       const next = idx < after.length ? idx : 0;
       selectVisualMatch(editor, after, next);
+      setVisualSearch(editor, q, next);
       setVisualFound(true);
       setVisualCount(after.length);
       setVisualMatchIndex(next);
@@ -314,6 +346,7 @@ export function SearchPanel({
     const editor = getVisualEditor();
     if (!editor) return;
     const count = replaceAllVisualMatches(editor, q, replaceValue);
+    setVisualSearch(editor, q, -1);
     setReplaceCount(count);
     setVisualCount(0);
     setVisualFound(false);
@@ -351,6 +384,7 @@ export function SearchPanel({
     if (visualFound === null) return '输入关键词后按 Enter 查找';
     if (!visualFound) return '未找到匹配';
     if (visualCount === 0) return '已找到匹配';
+    if (visualMatchIndex < 0) return `已找到 ${visualCount} 处，按 Enter 跳转`;
     return `已找到 ${visualCount} 处，当前 ${visualMatchIndex + 1}/${visualCount}`;
   })();
 

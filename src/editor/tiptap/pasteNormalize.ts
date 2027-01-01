@@ -81,6 +81,12 @@ function sanitizeNode(node: Node): Node | Node[] | null {
     return document.createTextNode(el.textContent || '');
   }
 
+  // 2.5) Tiptap Table 的运行时包装层：解包为内部表格，空包装层直接丢弃。
+  //      否则外层 div 会被归一化成 <p><table> 这类非法结构。
+  if (tag === 'DIV' && el.classList.contains('tableWrapper')) {
+    return sanitizeChildren(el);
+  }
+
   // 3) 标签归一化：strong→b、em→i、strike→s；div→p（统一段落模型）
   if (tag === 'STRONG') tag = 'B';
   if (tag === 'EM') tag = 'I';

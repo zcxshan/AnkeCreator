@@ -730,6 +730,18 @@ body {
   margin: 12px 0;
 }
 
+/* 搜索匹配高亮（ProseMirror Decoration）：搜索框保持焦点时仍然可见 */
+.anke-editor-content .ProseMirror .anke-search-match {
+  background-color: rgba(255, 196, 74, 0.42);
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(255, 170, 40, 0.35);
+}
+
+.anke-editor-content .ProseMirror .anke-search-match-active {
+  background-color: rgba(255, 111, 160, 0.58);
+  box-shadow: inset 0 0 0 1px rgba(255, 111, 160, 0.9), 0 0 0 2px rgba(255, 111, 160, 0.18);
+}
+
 .anke-editor-content .ProseMirror table {
   border-collapse: collapse;
   table-layout: fixed;

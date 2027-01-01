@@ -14,6 +14,28 @@ export interface ReadWithBakResult<T> {
   source: 'main' | 'bak' | 'missing'
 }
 
+export interface AnyGenerationReadResult<T> {
+  value: T | null
+  generation: number | null
+  source: 'main' | 'bak' | 'missing'
+}
+
+function isValidEnvelope<T>(raw: unknown): raw is JsonEnvelope<T> {
+  if (!raw || typeof raw !== 'object') return false
+  const env = raw as Partial<JsonEnvelope<T>>
+  return env.schemaVersion === 2 && typeof env.generation === 'number' && 'data' in env
+}
+
+function readEnvelopeFile<T>(filePath: string): JsonEnvelope<T> | null {
+  try {
+    if (!fs.existsSync(filePath)) return null
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as unknown
+    return isValidEnvelope<T>(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
 function replaceAtomically(filePath: string, payload: string): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true })
   const tmp = `${filePath}.tmp-${process.pid}`
@@ -34,7 +56,9 @@ export function writeJsonAtomic<T>(
   now: Date = new Date(),
 ): void {
   const bak = `${filePath}.bak`
-  if (fs.existsSync(filePath)) {
+  // 只有当前主文件是合法信封时才更新 .bak；主文件已损坏时保留上一个可用备份，
+  // 避免坏数据把 .bak 一起覆盖掉。
+  if (fs.existsSync(filePath) && readEnvelopeFile<T>(filePath) !== null) {
     fs.copyFileSync(filePath, bak)
   }
   const envelope: JsonEnvelope<T> = {
@@ -48,6 +72,26 @@ export function writeJsonAtomic<T>(
 
 export function writeRawJsonAtomic(filePath: string, data: unknown): void {
   replaceAtomically(filePath, JSON.stringify(data))
+}
+
+/** 读取任意代际中合法的最高代际信封（主文件与 .bak 中选最新有效者），用于崩溃自愈 */
+export function readJsonWithBakAny<T>(filePath: string): AnyGenerationReadResult<T> {
+  const main = readEnvelopeFile<T>(filePath)
+  const bak = readEnvelopeFile<T>(`${filePath}.bak`)
+  let chosen: { env: JsonEnvelope<T>; source: 'main' | 'bak' } | null = null
+  if (main && bak) {
+    chosen = bak.generation > main.generation ? { env: bak, source: 'bak' } : { env: main, source: 'main' }
+  } else if (main) {
+    chosen = { env: main, source: 'main' }
+  } else if (bak) {
+    chosen = { env: bak, source: 'bak' }
+  }
+  if (!chosen) return { value: null, generation: null, source: 'missing' }
+  return {
+    value: chosen.env.data,
+    generation: chosen.env.generation,
+    source: chosen.source,
+  }
 }
 
 export function readJsonWithBak<T>(

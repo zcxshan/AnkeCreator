@@ -2,10 +2,10 @@
 // 本地自动快照（数据安全网）
 //
 // 设计：
-//   - 每日启动时对 stories/ + sections/（以及 templates/、wheels.json）做一次快照
+//   - 每日启动时只对安科作品数据（stories/ 与旧版 sections/ 正文侧车）做一次快照
 //   - 快照使用真实文件副本（不共享 inode），保证任何写入方式都不会污染历史快照
-//   - 只保留最近 7 份，超出自动清理
-//   - 恢复前先把「当前数据」完整备份到 backup/pre-restore-<时间戳>/，再覆盖
+//   - 只保留最近 4 份，超出自动清理
+//   - 恢复前先把「当前作品数据」完整备份到 backup/pre-restore-<时间戳>/，再覆盖
 //
 // 为什么不用硬链接：应用里仍有少量非原子的直接写（如回收站移动），
 // 硬链接会让这类写入同时改坏历史快照。正文侧车拆分后文本量很小，
@@ -16,7 +16,9 @@ import * as fs from 'fs'
 import * as path from 'path'
 
 const SNAPSHOT_DIR = 'snapshots'
-const SNAPSHOT_ENTRIES = ['stories', 'sections', 'templates', 'wheels.json'] as const
+/** 只备份安科作品数据：per-story 目录（含节正文）与旧布局的正文侧车 */
+const SNAPSHOT_ENTRIES = ['stories', 'sections'] as const
+export const SNAPSHOT_KEEP_COUNT = 4
 
 export interface SnapshotInfo {
   /** 快照目录名（YYYY-MM-DD 或 YYYY-MM-DD-HHMMSS） */
@@ -119,7 +121,7 @@ function buildInfo(snapDir: string, name: string): SnapshotInfo {
 }
 
 /** 删除超过 keep 份的旧快照（按名字倒序，名字即时间） */
-export function pruneSnapshots(dataDir: string, keep = 7): string[] {
+export function pruneSnapshots(dataDir: string, keep = SNAPSHOT_KEEP_COUNT): string[] {
   const root = snapshotRoot(dataDir)
   if (!fs.existsSync(root)) return []
   const names = fs
@@ -184,14 +186,14 @@ export function createSnapshot(
 /** 每日快照（同一天只建一次）；返回本次新建或已存在的信息 */
 export function ensureDailySnapshot(dataDir: string, now = new Date()): SnapshotInfo | null {
   const info = createSnapshot(dataDir, dateStamp(now))
-  if (info) pruneSnapshots(dataDir, 7)
+  if (info) pruneSnapshots(dataDir, SNAPSHOT_KEEP_COUNT)
   return info
 }
 
 /** 手动快照（精确到秒，允许一天多次） */
 export function createManualSnapshot(dataDir: string, now = new Date()): SnapshotInfo | null {
   const info = createSnapshot(dataDir, timeStamp(now))
-  if (info) pruneSnapshots(dataDir, 7)
+  if (info) pruneSnapshots(dataDir, SNAPSHOT_KEEP_COUNT)
   return info
 }
 

@@ -24,6 +24,7 @@ import { Subscript } from '@tiptap/extension-subscript'
 import { Superscript } from '@tiptap/extension-superscript'
 import { TextAlign } from '@tiptap/extension-text-align'
 import { Underline } from '@tiptap/extension-underline'
+import { AnkeSearchHighlight } from './visualSearch'
 
 // ------------------------------------------------------------
 // 公共工具
@@ -784,6 +785,9 @@ export function createAnkeExtensions(): Extensions {
     // 决定内部 <img>（inline-block）在整行中的位置（对应旧内核
     // setImageBlockAlign 改父容器 text-align 的行为）。
     TextAlign.configure({ types: ['paragraph', 'imageBlock'] }),
+
+    // 搜索匹配高亮（视图层 Decoration，不写入文档）
+    AnkeSearchHighlight,
 
     // 撤销 / 重做（开源内核）
     AnkeUndoRedo,

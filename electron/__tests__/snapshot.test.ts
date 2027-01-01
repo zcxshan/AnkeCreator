@@ -2,9 +2,9 @@
 // 自动快照（data/snapshots/<日期>）测试
 //
 // 覆盖：
-//   1. 创建快照：stories/sections/templates/wheels 全部纳入，统计正确
+//   1. 创建快照：只纳入安科作品数据 stories/sections，模板/转盘等不备份
 //   2. 每日快照幂等：同一天多次启动只保留一份
-//   3. 保留策略：只保留最近 7 份
+//   3. 保留策略：只保留最近 4 份
 //   4. 恢复：内容回到快照状态，且当前数据先备份到 backup/pre-restore-*
 //   5. 非法快照名拒绝（防目录穿越）
 // ============================================================
@@ -56,14 +56,16 @@ afterAll(() => {
 });
 
 describe('snapshot 自动快照', () => {
-  it('创建快照：纳入 stories/sections/templates/wheels 并统计文件数', () => {
+  it('创建快照：只纳入 stories/sections 并排除模板/转盘', () => {
     const info = createSnapshot(dataDir, '2026-11-01');
     expect(info).toBeTruthy();
     expect(info!.storyFiles).toBe(2);
     expect(info!.sectionFiles).toBe(2);
     expect(info!.totalBytes).toBeGreaterThan(0);
-    expect(fs.existsSync(path.join(dataDir, 'snapshots', '2026-11-01', 'wheels.json'))).toBe(true);
-    expect(fs.existsSync(path.join(dataDir, 'snapshots', '2026-11-01', 'templates', 't1.json'))).toBe(true);
+    expect(fs.existsSync(path.join(dataDir, 'snapshots', '2026-11-01', 'stories', 's1.json'))).toBe(true);
+    expect(fs.existsSync(path.join(dataDir, 'snapshots', '2026-11-01', 'sections', 'sec-1.json'))).toBe(true);
+    expect(fs.existsSync(path.join(dataDir, 'snapshots', '2026-11-01', 'wheels.json'))).toBe(false);
+    expect(fs.existsSync(path.join(dataDir, 'snapshots', '2026-11-01', 'templates'))).toBe(false);
   });
 
   it('每日快照幂等：同一天多次调用只保留一份', () => {
@@ -86,16 +88,23 @@ describe('snapshot 自动快照', () => {
     );
   });
 
-  it('保留策略：只保留最近 7 份', () => {
+  it('保留策略：默认只保留最近 4 份', () => {
     for (let i = 1; i <= 9; i++) {
       createSnapshot(dataDir, `2026-10-0${i}`);
     }
-    const removed = pruneSnapshots(dataDir, 7);
+    const before = fs
+      .readdirSync(path.join(dataDir, 'snapshots'), { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+      .sort()
+      .reverse();
+    const expected = before.slice(0, 4);
+    const removed = pruneSnapshots(dataDir);
     expect(removed.length).toBeGreaterThan(0);
     const names = listSnapshots(dataDir).map((s) => s.name);
-    expect(names.length).toBe(7);
-    // 保留的是名字最大的 7 份
-    expect(names).toContain('2026-10-09');
+    expect(names.length).toBe(4);
+    // 保留的是名字最大的 4 份
+    expect(names).toEqual(expected);
     expect(names).not.toContain('2026-10-01');
   });
 
@@ -114,9 +123,9 @@ describe('snapshot 自动快照', () => {
     );
 
     const result = restoreSnapshot(dataDir, snapName);
-    expect(result.restoredEntries).toEqual(
-      expect.arrayContaining(['stories', 'sections', 'templates', 'wheels.json']),
-    );
+    expect(result.restoredEntries).toEqual(expect.arrayContaining(['stories', 'sections']));
+    expect(result.restoredEntries).not.toContain('templates');
+    expect(result.restoredEntries).not.toContain('wheels.json');
 
     expect(JSON.parse(fs.readFileSync(path.join(dataDir, 'stories', 's1.json'), 'utf-8'))).toEqual({
       title: '作品A',

@@ -1,8 +1,10 @@
 // 可视化视图搜索/替换（基于 ProseMirror 文档模型与事务）
 // 支持跨行内标记匹配（如 <b>苹</b>果 中查找「苹果」），替换继承起点格式且可撤销。
-import type { Editor } from '@tiptap/core'
+// 搜索结果通过 ProseMirror Decoration 渲染：搜索框保持焦点时也能持续可见。
+import { Extension, type Editor } from '@tiptap/core'
 import type { Node as ProseNode } from '@tiptap/pm/model'
-import { TextSelection } from '@tiptap/pm/state'
+import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
 export interface VisualMatch {
   from: number
@@ -58,11 +60,22 @@ function mapOffset(run: TextRun, offset: number): number {
   return last ? last.pos + last.text.length : 0
 }
 
-/** 在工作区文档中查找 query 的全部匹配（按文档顺序、非重叠） */
-export function findVisualMatches(editor: Editor, query: string): VisualMatch[] {
+const SEARCH_MATCH_CLASS = 'anke-search-match'
+const SEARCH_MATCH_ACTIVE_CLASS = 'anke-search-match-active'
+
+export const visualSearchPluginKey = new PluginKey<VisualSearchState>('ankeVisualSearch')
+
+interface VisualSearchState {
+  query: string
+  activeIndex: number
+  matches: VisualMatch[]
+  decorations: DecorationSet
+}
+
+function findMatchesInDoc(doc: ProseNode, query: string): VisualMatch[] {
   if (!query) return []
   const runs: TextRun[] = []
-  collectRuns(editor.state.doc, 0, runs)
+  collectRuns(doc, 0, runs)
   const matches: VisualMatch[] = []
   for (const run of runs) {
     let idx = run.text.indexOf(query)
@@ -72,6 +85,79 @@ export function findVisualMatches(editor: Editor, query: string): VisualMatch[] 
     }
   }
   return matches
+}
+
+function createVisualSearchState(doc: ProseNode, query: string, activeIndex: number): VisualSearchState {
+  const q = query.trim()
+  if (!q) {
+    return { query: '', activeIndex: -1, matches: [], decorations: DecorationSet.empty }
+  }
+  const matches = findMatchesInDoc(doc, q)
+  const resolvedActive =
+    matches.length === 0 || activeIndex < 0 || activeIndex >= matches.length ? -1 : activeIndex
+  const decorations = matches.map((m, idx) =>
+    Decoration.inline(m.from, m.to, {
+      class: idx === resolvedActive ? `${SEARCH_MATCH_CLASS} ${SEARCH_MATCH_ACTIVE_CLASS}` : SEARCH_MATCH_CLASS,
+    }),
+  )
+  return {
+    query: q,
+    activeIndex: resolvedActive,
+    matches,
+    decorations: decorations.length > 0 ? DecorationSet.create(doc, decorations) : DecorationSet.empty,
+  }
+}
+
+const visualSearchPlugin = new Plugin<VisualSearchState>({
+  key: visualSearchPluginKey,
+  state: {
+    init: () => ({ query: '', activeIndex: -1, matches: [], decorations: DecorationSet.empty }),
+    apply(tr, prev, _oldState, newState) {
+      const meta = tr.getMeta(visualSearchPluginKey) as
+        | { query?: string; activeIndex?: number }
+        | undefined
+      if (meta) {
+        const query = meta.query !== undefined ? meta.query : prev.query
+        const activeIndex = meta.activeIndex !== undefined ? meta.activeIndex : prev.activeIndex
+        return createVisualSearchState(newState.doc, query, activeIndex)
+      }
+      if (tr.docChanged && prev.query) {
+        return createVisualSearchState(newState.doc, prev.query, prev.activeIndex)
+      }
+      return prev
+    },
+  },
+  props: {
+    decorations(state: EditorState) {
+      return visualSearchPluginKey.getState(state)?.decorations ?? DecorationSet.empty
+    },
+  },
+})
+
+/** 更新当前可视化搜索关键词与当前激活匹配（-1 表示仅高亮全部匹配，不标记当前项） */
+export function setVisualSearch(editor: Editor, query: string, activeIndex = -1): void {
+  if (!editor || editor.isDestroyed) return
+  editor.view.dispatch(
+    editor.state.tr.setMeta(visualSearchPluginKey, { query, activeIndex }),
+  )
+}
+
+/** 清除搜索高亮 */
+export function clearVisualSearch(editor: Editor): void {
+  setVisualSearch(editor, '', -1)
+}
+
+/** 挂到编辑器扩展中，提供搜索高亮 Decoration */
+export const AnkeSearchHighlight = Extension.create({
+  name: 'ankeSearchHighlight',
+  addProseMirrorPlugins() {
+    return [visualSearchPlugin]
+  },
+})
+
+/** 在工作区文档中查找 query 的全部匹配（按文档顺序、非重叠） */
+export function findVisualMatches(editor: Editor, query: string): VisualMatch[] {
+  return findMatchesInDoc(editor.state.doc, query)
 }
 
 /** 选中第 index 个匹配并滚动到可见位置（不抢走搜索框焦点） */

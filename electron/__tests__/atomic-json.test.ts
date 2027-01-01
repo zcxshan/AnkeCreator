@@ -44,6 +44,19 @@ describe('atomicJson', () => {
     expect(readJsonWithBak<string[]>(file, 1)).toEqual({ value: ['old'], source: 'bak' })
   })
 
+  it('主文件已损坏时写入新版本不会覆盖可用的 .bak 备份', () => {
+    const file = path.join(dir, 'story.json')
+    writeJsonAtomic(file, { v: 'good' }, 1)
+    writeJsonAtomic(file, { v: 'newer' }, 2)
+    const bakBefore = JSON.parse(fs.readFileSync(`${file}.bak`, 'utf-8'))
+    expect(bakBefore.data).toEqual({ v: 'good' })
+    fs.writeFileSync(file, '{broken json', 'utf-8')
+    writeJsonAtomic(file, { v: 'after-corrupt' }, 3)
+    const bakAfter = JSON.parse(fs.readFileSync(`${file}.bak`, 'utf-8'))
+    expect(bakAfter.data).toEqual({ v: 'good' })
+    expect(JSON.parse(fs.readFileSync(file, 'utf-8')).data).toEqual({ v: 'after-corrupt' })
+  })
+
   it('写 manifest 这类裸 JSON 不额外包装', () => {
     const file = path.join(dir, 'manifest.json')
     writeRawJsonAtomic(file, { schemaVersion: 2, generation: 1 })
