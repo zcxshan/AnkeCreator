@@ -147,6 +147,23 @@ function sanitizeNode(node: Node): Node | Node[] | null {
     else clean.appendChild(cleaned);
   }
 
+  // 6.5) 块级文本样式：保留对齐与块级 color（转为行内 span color，避免随块样式丢失）
+  if (tag === 'P' || tag === 'BLOCKQUOTE' || /^H[1-6]$/.test(tag)) {
+    if (tag === 'P') {
+      const align = (el.style.textAlign || '').trim().toLowerCase();
+      if (align === 'left' || align === 'center' || align === 'right') {
+        clean.style.textAlign = align;
+      }
+    }
+    const blockColor = (el.style.color || '').trim();
+    if (blockColor && clean.childNodes.length > 0) {
+      const span = document.createElement('span');
+      span.style.color = blockColor;
+      while (clean.firstChild) span.appendChild(clean.firstChild);
+      clean.appendChild(span);
+    }
+  }
+
   // 7) li 不在 ul/ol 内 → 转为 p（避免无效列表结构）
   if (tag === 'LI') {
     const parent = el.parentElement;

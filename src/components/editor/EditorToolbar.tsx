@@ -99,8 +99,8 @@ export interface ShortcutHandlers {
 }
 
 const toolbarBtn: React.CSSProperties = {
-  minWidth: 30,
-  height: 26,
+  minWidth: 32,
+  height: 32,
   padding: '0 6px',
   fontSize: 12,
   border: '2px solid transparent',
@@ -267,6 +267,7 @@ function ToolbarBtn({
       onMouseDown={(e) => e.preventDefault()}
       onClick={disabled ? undefined : onClick}
       aria-label={title}
+      aria-pressed={active === undefined ? undefined : !!active}
       disabled={disabled}
       onMouseEnter={showTip}
       onMouseLeave={hideTip}
@@ -347,6 +348,7 @@ function selectToolbarActiveState({ editor }: { editor: Editor | null }) {
       to: 0,
       isBulletList: false,
       isOrderedList: false,
+      isInTable: false,
       textAlign: 'left' as string,
     };
   }
@@ -356,6 +358,7 @@ function selectToolbarActiveState({ editor }: { editor: Editor | null }) {
     to: sel.to,
     isBulletList: editor.isActive('bulletList'),
     isOrderedList: editor.isActive('orderedList'),
+    isInTable: editor.isActive('table'),
     textAlign:
       (editor.getAttributes('paragraph').textAlign as string | undefined) ??
       (editor.getAttributes('imageBlock').textAlign as string | undefined) ??
@@ -538,6 +541,7 @@ export function EditorToolbar({
   const activeUL = toolbarActiveState?.isBulletList ?? false;
   const activeOL = toolbarActiveState?.isOrderedList ?? false;
   const activeAlign = toolbarActiveState?.textAlign ?? 'left';
+  const isInTable = toolbarActiveState?.isInTable ?? false;
 
   // 判断当前编辑器选区是否折叠（无选区或光标处）
   // v26:改为 function declaration 以支持 hoisting(active state 计算在文件更早位置需要)
@@ -1057,7 +1061,7 @@ export function EditorToolbar({
           {imageSizeOpen && (
             <div className="tb-popover" style={{ ...popoverPanel, top: 30, left: 0, minWidth: 220 }}>
               <div className="text-[12px] text-[var(--text-secondary)]">
-                插入尺寸（导出时拼到 URL 后缀）
+                插入尺寸（等比例缩放，导出时拼到 URL 后缀）
               </div>
               <div className="flex flex-col gap-[4px]">
                 {NGA_IMAGE_SIZES.map((s) => (
@@ -1216,7 +1220,7 @@ export function EditorToolbar({
         {/* 表格（行/列 popover，默认 3x3） */}
         <div className="relative" ref={tableRef}>
           <ToolbarBtn
-            title="插入表格（自定义行/列）"
+            title="插入表格 / 编辑表格行列（表格内可右键）"
             onClick={() => setTableOpen((v) => !v)}
             active={tableOpen}
           >
@@ -1259,6 +1263,72 @@ export function EditorToolbar({
                 <ToolbarBtn onClick={handleTableConfirm}>插入</ToolbarBtn>
                 <ToolbarBtn onClick={() => setTableOpen(false)}>取消</ToolbarBtn>
               </div>
+              {isInTable && (
+                <div
+                  className="flex flex-col gap-[4px] pt-[6px] mt-[2px]"
+                  style={{ borderTop: '1px dashed var(--an-ink-faint)' }}
+                >
+                  <div className="text-[12px] text-[var(--text-secondary)]">当前表格</div>
+                  <div className="flex gap-[4px] flex-wrap">
+                    <ToolbarBtn
+                      title="在光标所在行上方插入一行"
+                      onClick={() => {
+                        ttCmd?.addTableRow('above');
+                        setTableOpen(false);
+                      }}
+                    >
+                      上方加行
+                    </ToolbarBtn>
+                    <ToolbarBtn
+                      title="在光标所在行下方插入一行"
+                      onClick={() => {
+                        ttCmd?.addTableRow('below');
+                        setTableOpen(false);
+                      }}
+                    >
+                      下方加行
+                    </ToolbarBtn>
+                    <ToolbarBtn
+                      title="删除光标所在行"
+                      onClick={() => {
+                        ttCmd?.deleteTableRow();
+                        setTableOpen(false);
+                      }}
+                    >
+                      删除行
+                    </ToolbarBtn>
+                  </div>
+                  <div className="flex gap-[4px] flex-wrap">
+                    <ToolbarBtn
+                      title="在光标所在列左侧插入一列"
+                      onClick={() => {
+                        ttCmd?.addTableColumn('left');
+                        setTableOpen(false);
+                      }}
+                    >
+                      左侧加列
+                    </ToolbarBtn>
+                    <ToolbarBtn
+                      title="在光标所在列右侧插入一列"
+                      onClick={() => {
+                        ttCmd?.addTableColumn('right');
+                        setTableOpen(false);
+                      }}
+                    >
+                      右侧加列
+                    </ToolbarBtn>
+                    <ToolbarBtn
+                      title="删除光标所在列"
+                      onClick={() => {
+                        ttCmd?.deleteTableColumn();
+                        setTableOpen(false);
+                      }}
+                    >
+                      删除列
+                    </ToolbarBtn>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

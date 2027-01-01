@@ -88,7 +88,7 @@ export function renderDiceCard(block: HTMLElement): void {
   const styleConfig: DiceStyleConfig | undefined = payload?.style;
   const rolled = !!lastResult;
 
-  // 卡片整体外观：块级独占整行，圆角、细描边、浅底
+  // 卡片整体外观：块级独占整行，贴合应用二次元贴纸风（墨线描边 + 贴纸投影 + 紧凑内边距）
   block.classList.add('anke-dice-card');
   block.setAttribute('contenteditable', 'false');
   block.setAttribute('contentEditable', 'false');
@@ -98,17 +98,17 @@ export function renderDiceCard(block: HTMLElement): void {
     'display:block',
     'width:100%',
     'box-sizing:border-box',
-    'margin:12px 0',
-    'padding:12px 14px',
-    'border-radius:14px',
+    'margin:8px 0',
+    'padding:8px 10px',
+    'border-radius:var(--an-radius-sm, 14px)',
     'background:var(--dice-card-bg)',
-    'border:1px solid var(--dice-card-border)',
-    'font-size:13px',
-    'line-height:1.6',
+    'border:2px solid var(--dice-card-border)',
+    'font-size:12.5px',
+    'line-height:1.5',
     'color:var(--dice-card-ink)',
     'outline:none',
     'user-select:auto',
-    'box-shadow:var(--shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.06))',
+    'box-shadow:var(--dice-card-shadow)',
   ].join(';');
   block.dataset.initialized = '1';
 
@@ -118,28 +118,28 @@ export function renderDiceCard(block: HTMLElement): void {
   // ---------- 头部 ----------
   const head = document.createElement('div');
   head.style.cssText =
-    'display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;';
+    'display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:26px;';
 
   const left = document.createElement('div');
   left.style.cssText =
-    'display:flex;align-items:center;gap:7px;min-width:0;flex:1 1 auto;';
+    'display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;';
 
   const iconWrap = document.createElement('span');
   iconWrap.setAttribute('aria-hidden', 'true');
   iconWrap.style.cssText =
-    'display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;flex-shrink:0;background:var(--dice-card-kind-bg);color:var(--dice-card-accent);';
-  iconWrap.innerHTML = DICE_ICON_SVG;
+    'display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:7px;flex-shrink:0;background:var(--dice-card-kind-bg);color:var(--dice-card-accent);';
+  iconWrap.innerHTML = DICE_ICON_SVG.replace('width="15" height="15"', 'width="14" height="14"');
 
   const name = document.createElement('div');
   name.setAttribute('data-slot', 'name');
   name.style.cssText =
-    'font-weight:700;font-size:13px;line-height:1.35;color:var(--dice-card-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;';
+    'font-weight:700;font-size:12.5px;line-height:1.35;color:var(--dice-card-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;';
   name.textContent = (cfg.name || '').trim() || '骰子';
 
   const kindLabel = document.createElement('div');
   kindLabel.setAttribute('data-slot', 'kind');
   kindLabel.style.cssText =
-    'font-size:10.5px;line-height:1.4;padding:2px 8px;border-radius:999px;background:var(--dice-card-kind-bg);color:var(--dice-card-kind-fg);font-weight:600;white-space:nowrap;flex-shrink:0;';
+    'font-size:10px;line-height:1.4;padding:1px 7px;border-radius:999px;background:var(--dice-card-kind-bg);border:1px solid var(--dice-card-border);color:var(--dice-card-kind-fg);font-weight:700;white-space:nowrap;flex-shrink:0;';
   kindLabel.textContent =
     kind === 'numeric'
       ? `数值 · ${formatNumericExpressionFromConfig(cfg)}`
@@ -153,7 +153,7 @@ export function renderDiceCard(block: HTMLElement): void {
   const rollDisplay = document.createElement('div');
   rollDisplay.setAttribute('data-slot', 'roll-display');
   rollDisplay.style.cssText =
-    'display:none;align-items:center;gap:4px;flex-shrink:0;font-size:11px;line-height:1.4;font-family:Consolas, Menlo, monospace;color:var(--dice-card-ink);font-weight:600;padding:2px 8px;border-radius:999px;background:var(--dice-card-kind-bg);white-space:nowrap;';
+    'display:none;align-items:center;gap:4px;flex-shrink:0;font-size:10.5px;line-height:1.4;font-family:Consolas, Menlo, monospace;color:var(--dice-card-ink);font-weight:700;padding:1px 7px;border-radius:999px;background:var(--dice-card-kind-bg);border:1px solid var(--dice-card-border);white-space:nowrap;';
   if (styleConfig?.resultText) applyTextStyle(rollDisplay, styleConfig.resultText);
 
   const rollEmoji = document.createElement('span');
@@ -170,7 +170,7 @@ export function renderDiceCard(block: HTMLElement): void {
 
   // 右侧按钮组（编辑 + 掷骰；已投掷后按钮变为禁用态，保持原有尺寸）
   const rightBtns = document.createElement('div');
-  rightBtns.style.cssText = 'display:flex;align-items:center;gap:6px;flex-shrink:0;';
+  rightBtns.style.cssText = 'display:flex;align-items:center;gap:5px;flex-shrink:0;';
 
   const editBtn = document.createElement('button');
   editBtn.type = 'button';
@@ -180,9 +180,9 @@ export function renderDiceCard(block: HTMLElement): void {
   editBtn.setAttribute('aria-label', '编辑骰子配置');
   editBtn.innerHTML = EDIT_ICON_SVG;
   editBtn.style.cssText =
-    'width:28px;height:28px;padding:0;border-radius:8px;border:1px solid var(--dice-card-border);background:transparent;color:var(--dice-card-ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;';
+    'width:26px;height:26px;padding:0;border-radius:8px;border:1.5px solid var(--dice-card-border);background:transparent;color:var(--dice-card-ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;transition:background 0.15s ease;';
   editBtn.addEventListener('mouseenter', () => {
-    editBtn.style.background = 'var(--bg-hover)';
+    editBtn.style.background = 'var(--dice-card-kind-bg)';
   });
   editBtn.addEventListener('mouseleave', () => {
     editBtn.style.background = 'transparent';
@@ -193,13 +193,12 @@ export function renderDiceCard(block: HTMLElement): void {
   rollBtn.setAttribute('data-role', 'roll');
   rollBtn.className = 'anke-dice-roll-btn';
   rollBtn.style.cssText =
-    'height:28px;min-width:72px;padding:0 12px;border-radius:999px;border:1px solid var(--dice-card-roll-bg);font-size:12px;line-height:1.2;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:4px;flex-shrink:0;white-space:nowrap;user-select:none;';
+    'height:26px;min-width:64px;padding:0 10px;border-radius:999px;border:2px solid var(--dice-card-border);font-size:11.5px;line-height:1.2;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:4px;flex-shrink:0;white-space:nowrap;user-select:none;transition:background 0.15s ease,transform 0.1s ease,box-shadow 0.1s ease;';
   if (rolled) {
     rollBtn.disabled = true;
     rollBtn.title = '已投掷，不能再次投掷';
     rollBtn.setAttribute('aria-disabled', 'true');
     rollBtn.style.background = 'var(--dice-card-kind-bg)';
-    rollBtn.style.borderColor = 'var(--dice-card-border)';
     rollBtn.style.color = 'var(--dice-card-kind-fg)';
     rollBtn.style.cursor = 'default';
     rollBtn.style.boxShadow = 'none';
@@ -209,15 +208,26 @@ export function renderDiceCard(block: HTMLElement): void {
     rollBtn.style.background = 'var(--dice-card-roll-bg)';
     rollBtn.style.color = 'var(--text-on-accent)';
     rollBtn.style.cursor = 'pointer';
-    rollBtn.style.boxShadow = '0 2px 2px var(--dice-card-border)';
-    rollBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px">${DICE_ICON_SVG.replace('width="15" height="15"', 'width="13" height="13"')}掷骰</span>`;
+    rollBtn.style.boxShadow = '0 2px 0 var(--dice-card-border)';
+    rollBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px">${DICE_ICON_SVG.replace('width="15" height="15"', 'width="12" height="12"')}掷骰</span>`;
     rollBtn.addEventListener('mouseenter', () => {
       rollBtn.style.background = 'var(--dice-card-roll-hover)';
-      rollBtn.style.borderColor = 'var(--dice-card-roll-hover)';
+      rollBtn.style.transform = 'translateY(-1px)';
     });
     rollBtn.addEventListener('mouseleave', () => {
       rollBtn.style.background = 'var(--dice-card-roll-bg)';
-      rollBtn.style.borderColor = 'var(--dice-card-roll-bg)';
+      rollBtn.style.transform = '';
+    });
+    rollBtn.addEventListener('mousedown', () => {
+      rollBtn.style.transform = 'translateY(2px)';
+      rollBtn.style.boxShadow = 'none';
+    });
+    rollBtn.addEventListener('mouseup', () => {
+      rollBtn.style.transform = '';
+      rollBtn.style.boxShadow = '0 2px 0 var(--dice-card-border)';
+    });
+    rollBtn.addEventListener('mouseleave', () => {
+      rollBtn.style.boxShadow = '0 2px 0 var(--dice-card-border)';
     });
   }
 
@@ -234,7 +244,7 @@ export function renderDiceCard(block: HTMLElement): void {
   options.setAttribute('data-slot', 'options');
   options.style.cssText =
     kind === 'option'
-      ? 'margin-top:10px;display:flex;flex-direction:column;gap:6px;'
+      ? 'margin-top:6px;display:flex;flex-direction:column;gap:4px;'
       : 'display:none;';
   if (kind === 'option') {
     const opts: any[] = cfg.options || [];
@@ -246,23 +256,23 @@ export function renderDiceCard(block: HTMLElement): void {
       row.style.cssText = [
         'display:flex',
         'align-items:center',
-        'gap:8px',
-        'padding:6px 8px',
-        'min-height:32px',
+        'gap:6px',
+        'padding:3px 6px',
+        'min-height:24px',
         'box-sizing:border-box',
         'border-radius:8px',
-        'border:1px solid transparent',
-        'line-height:1.45',
+        'border:1.5px solid transparent',
+        'line-height:1.4',
       ].join(';');
       if (isHit) {
         row.style.background = 'var(--dice-card-hit-bg)';
         row.style.color = 'var(--dice-card-hit-fg)';
-        row.style.fontWeight = '600';
+        row.style.fontWeight = '700';
         row.style.borderColor = 'var(--dice-card-hit-border)';
         row.classList.add('anke-dice-hit');
         if (styleConfig?.selectedOption) applyTextStyle(row, styleConfig.selectedOption);
       } else {
-        row.style.background = 'var(--bg-card)';
+        row.style.background = 'var(--dice-card-option-bg)';
         row.style.color = 'var(--dice-card-ink)';
         if (styleConfig?.unselectedOption) applyTextStyle(row, styleConfig.unselectedOption);
       }
@@ -273,10 +283,10 @@ export function renderDiceCard(block: HTMLElement): void {
         'display:inline-flex',
         'align-items:center',
         'justify-content:center',
-        'min-width:42px',
-        'padding:2px 8px',
+        'min-width:32px',
+        'padding:1px 6px',
         'border-radius:6px',
-        'font-size:11px',
+        'font-size:10.5px',
         'line-height:1.4',
         'font-family:Consolas, Menlo, monospace',
         'font-weight:700',
@@ -285,11 +295,12 @@ export function renderDiceCard(block: HTMLElement): void {
       ].join(';');
       val.style.background = isHit ? 'var(--dice-card-roll-bg)' : 'var(--dice-card-kind-bg)';
       val.style.color = isHit ? 'var(--text-on-accent)' : 'var(--dice-card-kind-fg)';
+      if (!isHit) val.style.border = '1px solid var(--dice-card-border)';
 
       const content = document.createElement('span');
       content.textContent = opt.content || '';
       content.style.cssText =
-        'font-size:12.5px;line-height:1.45;flex:1;min-width:0;word-break:break-word;';
+        'font-size:12px;line-height:1.4;flex:1;min-width:0;word-break:break-word;';
 
       row.appendChild(val);
       row.appendChild(content);
@@ -303,30 +314,31 @@ export function renderDiceCard(block: HTMLElement): void {
   result.setAttribute('data-slot', 'result');
   result.setAttribute('data-state', rolled ? 'rolled' : 'idle');
   result.style.cssText = [
-    'margin-top:10px',
-    'padding:9px 12px',
-    'min-height:60px',
+    'margin-top:6px',
+    'padding:4px 8px',
+    'min-height:38px',
     'box-sizing:border-box',
     'display:flex',
     'flex-direction:column',
     'justify-content:center',
-    'background:var(--dice-card-kind-bg)',
-    'border-left:3px solid var(--dice-card-accent)',
+    'background:var(--dice-card-result-bg)',
+    'border:1.5px solid var(--dice-card-border)',
+    'border-left:4px solid var(--dice-card-accent)',
     'border-radius:8px',
-    'color:var(--dice-card-kind-fg)',
-    'font-size:12px',
+    'color:var(--dice-card-ink)',
+    'font-size:11px',
   ].join(';');
 
   const headDiv = document.createElement('div');
   headDiv.setAttribute('data-slot', 'result-head');
   headDiv.style.cssText =
-    'font-family:Consolas, Menlo, monospace;font-size:12px;line-height:1.45;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    'font-family:Consolas, Menlo, monospace;font-size:11px;line-height:1.4;margin-bottom:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
   if (styleConfig?.resultText) applyTextStyle(headDiv, styleConfig.resultText);
 
   const bodyDiv = document.createElement('div');
   bodyDiv.setAttribute('data-slot', 'result-body');
   bodyDiv.style.cssText =
-    'font-size:12px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    'font-size:11px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
 
   if (rolled) {
     let fallbackHead = '';

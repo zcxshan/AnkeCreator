@@ -137,7 +137,8 @@ function applyImageStyles(img: HTMLImageElement, sizeValue: string): void {
   img.style.userSelect = 'auto'
   img.style.pointerEvents = 'none'
   img.style.width = sizeInfo.width ? `${sizeInfo.width}px` : 'auto'
-  img.style.height = sizeInfo.height ? `${sizeInfo.height}px` : 'auto'
+  // 各尺寸档均为等比例缩放：高度始终自适应，避免非 4:3 图片被拉伸变形
+  img.style.height = 'auto'
 }
 
 /**
@@ -354,9 +355,9 @@ class ImageBlockNodeView implements NodeView {
     img.removeAttribute('onerror')
 
     applyImageStyles(img, size)
-    // 已由 data-width/data-height 覆盖的精确尺寸（用户拖拽过）
+    // 已由 data-width 覆盖的精确宽度（用户拖拽或旧尺寸预设）；高度始终保持自适应，等比例缩放
     if (attrs.width != null && attrs.width !== '') img.style.width = `${attrs.width}px`
-    if (attrs.height != null && attrs.height !== '') img.style.height = `${attrs.height}px`
+    img.style.height = 'auto'
     // 对齐：TextAlign 的全局属性作用在图片块自身（null 时不输出 style）
     if (attrs.textAlign) block.style.textAlign = String(attrs.textAlign)
     else block.style.removeProperty('text-align')

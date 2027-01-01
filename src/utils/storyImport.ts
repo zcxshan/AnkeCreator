@@ -438,6 +438,7 @@ export function normalizeImportPayload(raw: unknown, fileName: string): Normaliz
     return nested.map((row, index) => ({ row, index, chapterId }));
   });
   const sourceSections = fromTop.length > 0 ? fromTop : fromChapters;
+  const chapterIdSet = new Set(chapters.map((chapter) => chapter.id));
   const sections: NormalizedSectionInput[] = [];
   for (let flatIndex = 0; flatIndex < sourceSections.length; flatIndex += 1) {
     const { row, index, chapterId } = sourceSections[flatIndex];
@@ -445,7 +446,7 @@ export function normalizeImportPayload(raw: unknown, fileName: string): Normaliz
     const bbcode = typeof row.bbcode === 'string' ? row.bbcode : null;
     // 空节（新建后尚未填写正文）是合法数据：旧版导出里 content / bbcode 可能
     // 都是 null。此前这里直接报「缺少正文」，会让含空节的整份作品无法导入。
-    const knownChapter = chapters.some((chapter) => chapter.id === chapterId);
+    const knownChapter = chapterIdSet.has(chapterId);
     sections.push({
       id: text(row.id, `import-sec-${flatIndex + 1}`),
       chapter_id: knownChapter ? chapterId : chapters[0].id,

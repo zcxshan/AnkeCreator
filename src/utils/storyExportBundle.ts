@@ -80,18 +80,21 @@ interface ImageInlineStats {
   failed: number
 }
 
+type ImageCache = Map<string, string | null | Promise<string | null>>
+
 async function resolveLocalImageDataUrl(
   url: string,
   read: (url: string) => Promise<{ ok: boolean; dataUrl?: string; error?: string }>,
-  cache: Map<string, string | null>,
+  cache: ImageCache,
 ): Promise<string | null> {
-  let dataUrl = cache.get(url)
-  if (dataUrl === undefined) {
-    const res = await read(url)
-    dataUrl = res?.ok && res.dataUrl ? res.dataUrl : null
-    cache.set(url, dataUrl)
-  }
-  return dataUrl
+  const cached = cache.get(url)
+  if (cached !== undefined) return cached
+  // 缓存 Promise：并发导出时同一张图也只读盘一次
+  const pending = read(url)
+    .then((res) => (res?.ok && res.dataUrl ? res.dataUrl : null))
+    .catch(() => null)
+  cache.set(url, pending)
+  return pending
 }
 
 /**
@@ -101,7 +104,7 @@ async function resolveLocalImageDataUrl(
 async function inlineLocalImages(
   html: string,
   read: (url: string) => Promise<{ ok: boolean; dataUrl?: string; error?: string }>,
-  cache: Map<string, string | null>,
+  cache: ImageCache,
   stats: ImageInlineStats,
 ): Promise<string> {
   // 纯 URL 字段（如角色 avatar）直接整体替换
@@ -148,7 +151,7 @@ async function inlineLocalImages(
 async function inlineLocalImagesDeep(
   value: unknown,
   read: (url: string) => Promise<{ ok: boolean; dataUrl?: string; error?: string }>,
-  cache: Map<string, string | null>,
+  cache: ImageCache,
   stats: ImageInlineStats,
 ): Promise<unknown> {
   if (typeof value === 'string') {
@@ -182,34 +185,45 @@ export async function exportStoryBundle(
   )
   let current = 0
   const chapters: ExportChapter[] = []
-  const imageCache = new Map<string, string | null>()
+  const imageCache: ImageCache = new Map()
   const imageStats: ImageInlineStats = { embedded: 0, failed: 0 }
+  // 每批并发读取少量节正文，减少大作品逐节 IPC 往返；保持结果顺序与进度文案不变
+  const READ_BATCH_SIZE = 10
   for (const chapter of full.chapters) {
     const metadata = await repo.listSectionMetadata(chapter.id)
     const sections: ExportSection[] = []
-    for (const meta of metadata) {
-      let content = await repo.getSectionContent(meta.id)
-      // 空节合法：统一写空字符串，保证 JSON 结构稳定、导入不截断
-      if (content == null) content = ''
-      if (options.readImageAsDataUrl) {
-        content = await inlineLocalImages(
-          content,
-          options.readImageAsDataUrl,
-          imageCache,
-          imageStats,
-        )
-      }
-      current += 1
-      const rest = { ...(meta as SectionMeta & { blocks?: unknown; bbcode?: unknown }) } as Record<string, unknown>
-      delete rest.blocks
-      delete rest.bbcode
-      sections.push({ ...(rest as unknown as SectionMeta), content })
-      if (current % 50 === 0) {
-        options.onProgress?.({
-          current,
-          total,
-          message: `正在读取正文：${current}/${total} 节`,
-        })
+    for (let start = 0; start < metadata.length; start += READ_BATCH_SIZE) {
+      const batch = metadata.slice(start, start + READ_BATCH_SIZE)
+      const loaded = await Promise.all(
+        batch.map(async (meta) => {
+          let content = await repo.getSectionContent(meta.id)
+          // 空节合法：统一写空字符串，保证 JSON 结构稳定、导入不截断
+          if (content == null) content = ''
+          if (options.readImageAsDataUrl) {
+            content = await inlineLocalImages(
+              content,
+              options.readImageAsDataUrl,
+              imageCache,
+              imageStats,
+            )
+          }
+          const rest = { ...(meta as SectionMeta & { blocks?: unknown; bbcode?: unknown }) } as Record<string, unknown>
+          delete rest.blocks
+          delete rest.bbcode
+          return { ...(rest as unknown as SectionMeta), content }
+        }),
+      )
+      sections.push(...loaded)
+      const before = current
+      current += loaded.length
+      for (let c = before + 1; c <= current; c += 1) {
+        if (c % 50 === 0) {
+          options.onProgress?.({
+            current: c,
+            total,
+            message: `正在读取正文：${c}/${total} 节`,
+          })
+        }
       }
     }
     chapters.push({ ...(chapter as Chapter), sections })

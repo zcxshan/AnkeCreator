@@ -63,6 +63,11 @@ export interface AnkeToolbarCommands {
   /** 折叠块（有选区则把选区内容放进折叠体） */
   insertCollapse: (title: string) => void
   insertTable: (rows: number, cols: number) => void
+  /** 表格行/列编辑（光标位于表格内时可用） */
+  addTableRow: (position: 'above' | 'below') => void
+  deleteTableRow: () => void
+  addTableColumn: (position: 'left' | 'right') => void
+  deleteTableColumn: () => void
   /** 代码块（把当前文本块转成 pre.code-block） */
   setCodeBlock: () => void
   insertLink: (url: string, label?: string) => void
@@ -217,6 +222,32 @@ export function createAnkeToolbarCommands(deps: AnkeToolbarCommandDeps): AnkeToo
       editor.chain().focus().insertTable({ rows: r, cols: c, withHeaderRow: false }).run()
     },
 
+    addTableRow(position) {
+      const editor = getEditor()
+      if (!editor || !editor.isActive('table')) return
+      if (position === 'above') editor.chain().focus().addRowBefore().run()
+      else editor.chain().focus().addRowAfter().run()
+    },
+
+    deleteTableRow() {
+      const editor = getEditor()
+      if (!editor || !editor.isActive('table')) return
+      editor.chain().focus().deleteRow().run()
+    },
+
+    addTableColumn(position) {
+      const editor = getEditor()
+      if (!editor || !editor.isActive('table')) return
+      if (position === 'left') editor.chain().focus().addColumnBefore().run()
+      else editor.chain().focus().addColumnAfter().run()
+    },
+
+    deleteTableColumn() {
+      const editor = getEditor()
+      if (!editor || !editor.isActive('table')) return
+      editor.chain().focus().deleteColumn().run()
+    },
+
     setCodeBlock() {
       const editor = getEditor()
       if (!editor) return
@@ -281,7 +312,7 @@ export function createAnkeToolbarCommands(deps: AnkeToolbarCommandDeps): AnkeToo
       if (editor.isActive('bulletList')) editor.chain().focus().toggleBulletList().run()
       if (editor.isActive('orderedList')) editor.chain().focus().toggleOrderedList().run()
       if (editor.isActive('codeBlock')) editor.chain().focus().setNode('paragraph').run()
-      editor.chain().focus().unsetAllMarks().run()
+      editor.chain().focus().unsetAllMarks().unsetTextAlign().run()
     },
   }
 }

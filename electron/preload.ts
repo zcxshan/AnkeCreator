@@ -19,6 +19,18 @@ const windowAPI = {
       ipcRenderer.removeListener('window:maximize-state', listener)
     }
   },
+  /** 切换窗口全屏（专注模式左上角全屏按钮） */
+  toggleFullScreen: () => ipcRenderer.send('window:toggle-fullscreen'),
+  /** 查询当前是否全屏 */
+  isFullScreen: (): Promise<boolean> => ipcRenderer.invoke('window:is-fullscreen'),
+  /** 订阅窗口全屏状态变化 */
+  onFullScreenStateChange: (cb: (isFullScreen: boolean) => void): (() => void) => {
+    const listener = (_e: unknown, isFull: boolean) => cb(isFull)
+    ipcRenderer.on('window:fullscreen-state', listener)
+    return () => {
+      ipcRenderer.removeListener('window:fullscreen-state', listener)
+    }
+  },
 }
 
 // 图片操作（本地保存 / 磁盘扫描）
@@ -456,6 +468,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   toggleMaximize: windowAPI.toggleMaximize,
   close: windowAPI.close,
   onMaximizeStateChange: windowAPI.onMaximizeStateChange,
+  toggleFullScreen: windowAPI.toggleFullScreen,
+  isFullScreen: windowAPI.isFullScreen,
+  onFullScreenStateChange: windowAPI.onFullScreenStateChange,
   // 关闭前的落盘握手
   onAppBeforeClose: appAPI.onAppBeforeClose,
   confirmAppClose: appAPI.confirmAppClose,

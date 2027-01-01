@@ -11,6 +11,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../common/Icon';
 import { askConfirm } from '../common/confirmPrompt';
 import { isCapacitor } from '../../utils/platform';
+import { getActiveAnkeEditor } from '../../editor/tiptap/activeEditor';
+import {
+  findVisualMatches,
+  replaceAllVisualMatches,
+  replaceVisualMatch,
+  selectVisualMatch,
+} from '../../editor/tiptap/visualSearch';
 
 interface Props {
   editorMode: 'visual' | 'bbcode';
@@ -109,6 +116,26 @@ export function SearchPanel({
     inputRef.current?.focus();
   }, []);
 
+  // Ctrl+F 打开搜索：右侧面板展开搜索区块后，聚焦并选中查找输入框
+  useEffect(() => {
+    const focusInput = () => {
+      let attempts = 0;
+      const tryFocus = () => {
+        const input = inputRef.current;
+        if (input) {
+          input.focus();
+          input.select();
+          return;
+        }
+        attempts += 1;
+        if (attempts < 8) setTimeout(tryFocus, 30);
+      };
+      tryFocus();
+    };
+    window.addEventListener('anke-open-search', focusInput);
+    return () => window.removeEventListener('anke-open-search', focusInput);
+  }, []);
+
   // BBCode 模式：query 或 value 变化时重算匹配
   useEffect(() => {
     if (editorMode !== 'bbcode') return;
@@ -179,125 +206,21 @@ export function SearchPanel({
     highlightBBCodeMatch(newIdx);
   };
 
-  // --- 可视化模式查找 ---
-  // 收集编辑器内所有文本节点及其 textContent
-  // 返回 [{ node, text, offset }]，其中 offset 是该节点 textContent 在全文本中的起始位置
-  const collectTextNodes = (root: HTMLElement): Array<{ node: Text; start: number; text: string }> => {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-      acceptNode(node: Node): number {
-        const t = node.textContent || '';
-        // 跳过 image-block/dice-card/collapse-block 内部文本（这些是原子块的元数据，不应被搜索）
-        let p: Node | null = node.parentNode;
-        while (p && p !== root) {
-          const el = p as HTMLElement;
-          if (
-            el.dataset?.type === 'image-block' ||
-            el.dataset?.type === 'dice-card' ||
-            el.dataset?.type === 'collapse-block'
-          ) {
-            return NodeFilter.FILTER_REJECT;
-          }
-          p = p.parentNode;
-        }
-        return t.length > 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
-      },
-    });
-    const nodes: Array<{ node: Text; start: number; text: string }> = [];
-    let pos = 0;
-    let n: Node | null;
-    while ((n = walker.nextNode())) {
-      const text = n.textContent || '';
-      nodes.push({ node: n as Text, start: pos, text });
-      pos += text.length;
-    }
-    return nodes;
-  };
-
-  // 计算 visual 编辑器中 q 出现的所有位置
-  const findAllInVisual = (root: HTMLElement, q: string): Array<{ start: number; end: number; node: Text; nodeOffset: number }> => {
-    if (!q) return [];
-    const nodes = collectTextNodes(root);
-    const fullText = nodes.map((n) => n.text).join('');
-    const positions: Array<{ start: number; end: number; node: Text; nodeOffset: number }> = [];
-    let idx = fullText.indexOf(q);
-    while (idx >= 0) {
-      // 找 idx 落在哪个节点
-      for (const n of nodes) {
-        const nStart = n.start;
-        const nEnd = n.start + n.text.length;
-        if (idx >= nStart && idx + q.length <= nEnd) {
-          positions.push({
-            start: idx,
-            end: idx + q.length,
-            node: n.node,
-            nodeOffset: idx - nStart,
-          });
-          break;
-        }
-      }
-      idx = fullText.indexOf(q, idx + q.length);
-    }
-    return positions;
-  };
-
-  // 把 Range 设置到匹配项并滚动可见（手动计算 scrollTop，避开 CSS zoom + scrollIntoView 兼容问题）
-  const highlightVisualMatch = (root: HTMLElement, match: { node: Text; nodeOffset: number; end: number; start: number }, qLen: number) => {
-    const range = document.createRange();
-    range.setStart(match.node, match.nodeOffset);
-    range.setEnd(match.node, match.nodeOffset + qLen);
-    const sel = window.getSelection();
-    if (sel) {
-      sel.removeAllRanges();
-      sel.addRange(range);
-    }
-    // 手动计算 scrollTop 让目标行居中（避开 CSS zoom 与 scrollIntoView 兼容问题）
-    try {
-      // 找到最近的 overflowY: auto/scroll 祖先（contenteditable 的滚动容器）
-      const findScrollParent = (el: HTMLElement | null): HTMLElement | null => {
-        let p: HTMLElement | null = el?.parentElement ?? null;
-        while (p) {
-          const style = window.getComputedStyle(p);
-          const oy = style.overflowY;
-          if ((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight) {
-            return p;
-          }
-          p = p.parentElement;
-        }
-        return null;
-      };
-      const container = findScrollParent(root);
-      if (container) {
-        // 瞬时滚动确保 selection 与滚动同步（不用 smooth，避免 React 重渲染时序问题）
-        const rect = range.getBoundingClientRect();
-        const containerRect = container.getBoundingClientRect();
-        // 目标行相对容器顶部位置（offsetTop = 当前屏幕位置 - 容器屏幕位置 + 当前 scrollTop）
-        const offsetTop = rect.top - containerRect.top + container.scrollTop;
-        // 居中：scrollTop = offsetTop - 容器高度一半 + 行高一半
-        const target = Math.max(0, offsetTop - container.clientHeight / 2 + rect.height / 2);
-        const max = Math.max(0, container.scrollHeight - container.clientHeight);
-        container.scrollTop = Math.min(target, max);
-      } else {
-        // 找不到滚动容器时 fallback 到起点的父元素 scrollIntoView（Range 本身没有该方法）
-        const node =
-          range.startContainer.nodeType === Node.TEXT_NODE
-            ? range.startContainer.parentElement
-            : (range.startContainer as Element);
-        node?.scrollIntoView({ block: 'center', inline: 'nearest' });
-      }
-    } catch {
-      // 静默
-    }
-  };
+  // --- 可视化模式查找/替换（基于 ProseMirror 文档模型与事务）---
+  // 支持跨行内标记匹配（如 <b>苹</b>果 中查找「苹果」），替换继承起点格式且可撤销。
+  const getVisualEditor = () => getActiveAnkeEditor();
 
   const doFindVisual = (direction: 'next' | 'prev' | number) => {
     const q = query.trim();
     if (!q) return;
-    const el = visualEditorRef.current;
-    if (!el) return;
-    el.focus();
-
-    // 先算全部匹配位置
-    const allMatches = findAllInVisual(el, q);
+    const editor = getVisualEditor();
+    if (!editor) {
+      setVisualFound(false);
+      setVisualCount(0);
+      setVisualMatchIndex(-1);
+      return;
+    }
+    const allMatches = findVisualMatches(editor, q);
     if (allMatches.length === 0) {
       setVisualFound(false);
       setVisualCount(0);
@@ -305,25 +228,17 @@ export function SearchPanel({
       setReplaceCount(null);
       return;
     }
-
-    // 根据 direction 决定目标匹配项的 idx
     let targetIdx: number;
     if (typeof direction === 'number') {
-      // 直接选第 N 个（clamp 到 1..total）
       targetIdx = Math.max(0, Math.min(direction - 1, allMatches.length - 1));
     } else if (visualMatchIndex < 0) {
-      // 第一次：跳到第一个
       targetIdx = 0;
     } else if (direction === 'next') {
-      // 向下：循环到下一个
       targetIdx = (visualMatchIndex + 1) % allMatches.length;
     } else {
-      // 向上：循环到上一个
       targetIdx = (visualMatchIndex - 1 + allMatches.length) % allMatches.length;
     }
-
-    const target = allMatches[targetIdx];
-    highlightVisualMatch(el, target, q.length);
+    selectVisualMatch(editor, allMatches, targetIdx);
     setVisualFound(true);
     setVisualCount(allMatches.length);
     setVisualMatchIndex(targetIdx);
@@ -367,70 +282,42 @@ export function SearchPanel({
   const doReplaceVisual = () => {
     const q = query.trim();
     if (!q) return;
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
-      doFindVisual('next');
+    const editor = getVisualEditor();
+    if (!editor) return;
+    const before = findVisualMatches(editor, q);
+    if (before.length === 0) {
+      setVisualFound(false);
+      setVisualCount(0);
+      setVisualMatchIndex(-1);
       return;
     }
-    const selectedText = sel.toString();
-    if (selectedText === q) {
-      document.execCommand('insertText', false, replaceValue);
-      setReplaceCount(null);
-      // 重新计算匹配数（内容已变化）
-      const el = visualEditorRef.current;
-      if (el) {
-        const allMatches = findAllInVisual(el, q);
-        setVisualCount(allMatches.length);
-        if (allMatches.length > 0) {
-          doFindVisual('next');
-        } else {
-          setVisualFound(false);
-        }
-      }
+    const idx = visualMatchIndex >= 0 && visualMatchIndex < before.length ? visualMatchIndex : 0;
+    replaceVisualMatch(editor, q, replaceValue, idx);
+    const after = findVisualMatches(editor, q);
+    if (after.length === 0) {
+      setVisualFound(false);
+      setVisualCount(0);
+      setVisualMatchIndex(-1);
     } else {
-      doFindVisual('next');
+      const next = idx < after.length ? idx : 0;
+      selectVisualMatch(editor, after, next);
+      setVisualFound(true);
+      setVisualCount(after.length);
+      setVisualMatchIndex(next);
     }
+    setReplaceCount(null);
   };
 
   const doReplaceAllVisual = () => {
     const q = query.trim();
     if (!q) return;
-    const el = visualEditorRef.current;
-    if (!el) return;
-
-    // 收集所有匹配位置（一次扫描，避免反复修改 DOM 错位）
-    const allMatches = findAllInVisual(el, q);
-    if (allMatches.length === 0) {
-      setReplaceCount(0);
-      return;
-    }
-    const count = allMatches.length;
-
-    // 从后向前替换（避免前面的 Range 失效）
-    // 但 TreeWalker 的 textContent 拼接的"全文本"是虚拟坐标，不能直接用于 DOM mutation
-    // 改用：从后向前遍历 nodes 替换
-    // 简化：直接用 textContent 替换（会丢失所有 HTML 标签和 atomic blocks，破坏 visual 编辑器）
-    // 正确做法：每个 text node 内部从后向前替换，保持其他节点不变
-    const nodes = collectTextNodes(el);
-    // 关键：每个 text node 内的替换互不影响（因为替换不改变节点数）
-    // 但不同 nodes 间可能匹配跨节点的情况（"hello world" 跨两个 text node）—— 这种情况罕见
-    // 简化处理：只处理单节点内的匹配，跨节点匹配留给用户多次替换
-    for (const n of nodes) {
-      const text = n.text;
-      if (!text.includes(q)) continue;
-      // 替换所有出现
-      const newText = text.split(q).join(replaceValue);
-      n.node.textContent = newText;
-    }
-
+    const editor = getVisualEditor();
+    if (!editor) return;
+    const count = replaceAllVisualMatches(editor, q, replaceValue);
     setReplaceCount(count);
     setVisualCount(0);
     setVisualFound(false);
-
-    // 触发 onChange（让 React 重新渲染 + 持久化）
-    el.focus();
-    // 触发 input 事件，让 RichTextEditor 的 onInput 拿到新内容
-    el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    setVisualMatchIndex(-1);
   };
 
   // --- 统一替换入口 ---
@@ -487,18 +374,24 @@ export function SearchPanel({
           type="button"
           onClick={() => setShowReplace((s) => !s)}
           title={showReplace ? '隐藏替换' : '展开替换'}
+          aria-label={showReplace ? '隐藏替换' : '展开替换'}
+          className="rounded-md hover:bg-[var(--bg-hover)] active:scale-90"
           style={{
             background: 'transparent',
             border: 'none',
             color: 'var(--text-secondary)',
             cursor: 'pointer',
             fontSize: 13,
-            padding: '2px',
-            width: 18,
+            padding: 0,
+            width: 28,
+            height: 28,
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
             flexShrink: 0,
             lineHeight: 1,
             transform: showReplace ? 'rotate(90deg)' : 'none',
-            transition: 'transform 0.15s',
+            transition: 'transform 0.15s, background 0.15s',
           }}
         >
           ▸
@@ -535,16 +428,22 @@ export function SearchPanel({
           type="button"
           onClick={() => doFind(true)}
           disabled={btnDisabled}
+          className="active:scale-90"
           style={{
-            padding: '3px 6px',
+            padding: 0,
+            width: 28,
+            height: 28,
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
             flexShrink: 0,
             background: 'var(--an-paper)',
             border: '1.5px solid var(--an-ink)',
             borderRadius: 'var(--an-radius-sm)',
             color: 'var(--text-primary)',
             cursor: btnDisabled ? 'not-allowed' : 'pointer',
-            fontSize: 11,
-            lineHeight: 1.2,
+            fontSize: 12,
+            lineHeight: 1,
             opacity: btnDisabled ? 0.5 : 1,
           }}
           title="上一个"
@@ -587,7 +486,7 @@ export function SearchPanel({
               style={{
                 width: 36,
                 flexShrink: 0,
-                padding: '3px 2px',
+                padding: '5px 2px',
                 background: 'var(--an-card)',
                 border: '1.5px solid var(--an-ink)',
                 borderRadius: 'var(--an-radius-sm)',
@@ -605,16 +504,22 @@ export function SearchPanel({
           type="button"
           onClick={() => doFind(false)}
           disabled={btnDisabled}
+          className="active:scale-90"
           style={{
-            padding: '3px 6px',
+            padding: 0,
+            width: 28,
+            height: 28,
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
             flexShrink: 0,
             background: 'var(--an-pink)',
             border: '1.5px solid var(--an-ink)',
             borderRadius: 'var(--an-radius-sm)',
             color: 'var(--text-on-accent)',
             cursor: btnDisabled ? 'not-allowed' : 'pointer',
-            fontSize: 11,
-            lineHeight: 1.2,
+            fontSize: 12,
+            lineHeight: 1,
             opacity: btnDisabled ? 0.5 : 1,
           }}
           title="下一个"
@@ -625,7 +530,7 @@ export function SearchPanel({
 
       {/* 替换行（可折叠） */}
       {showReplace && (
-        <div className="flex gap-[3px] items-center pl-[18px] min-w-0 w-full">
+        <div className="flex gap-[3px] items-center pl-[31px] min-w-0 w-full">
           <input
             type="text"
             value={replaceValue}
@@ -644,7 +549,7 @@ export function SearchPanel({
               flex: '1 1 0%',
               minWidth: 0,
               width: 0,
-              padding: '4px 6px',
+              padding: '5px 6px',
               border: '1.5px solid var(--an-ink)',
               borderRadius: 'var(--an-radius-sm)',
               background: 'var(--an-card)',
@@ -657,15 +562,20 @@ export function SearchPanel({
             type="button"
             onClick={doReplace}
             disabled={replaceBtnDisabled}
+            className="active:scale-95"
             style={{
-              padding: '3px 6px',
+              padding: '0 8px',
+              height: 28,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
               flexShrink: 0,
               background: 'var(--an-paper)',
               border: '1.5px solid var(--an-ink)',
               borderRadius: 'var(--an-radius-sm)',
               color: 'var(--text-primary)',
               cursor: replaceBtnDisabled ? 'not-allowed' : 'pointer',
-              fontSize: 11,
+              fontSize: 11.5,
               lineHeight: 1.2,
               whiteSpace: 'nowrap',
               opacity: replaceBtnDisabled ? 0.5 : 1,
@@ -681,10 +591,8 @@ export function SearchPanel({
               const q = query.trim();
               if (!q) return;
               // #5：全部替换需二次确认
-              const el = visualEditorRef.current;
-              if (!el) return;
-              const matches = findAllInVisual(el, q);
-              const count = matches.length;
+              const editor = getVisualEditor();
+              const count = editor ? findVisualMatches(editor, q).length : 0;
               if (count === 0) return;
               const ok = await askConfirm({
                 title: '全部替换',
@@ -695,15 +603,20 @@ export function SearchPanel({
               doReplaceAll();
             }}
             disabled={replaceBtnDisabled}
+            className="active:scale-95"
             style={{
-              padding: '3px 6px',
+              padding: '0 8px',
+              height: 28,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
               flexShrink: 0,
               background: 'var(--an-paper)',
               border: '1.5px solid var(--an-ink)',
               borderRadius: 'var(--an-radius-sm)',
               color: 'var(--text-primary)',
               cursor: replaceBtnDisabled ? 'not-allowed' : 'pointer',
-              fontSize: 11,
+              fontSize: 11.5,
               lineHeight: 1.2,
               whiteSpace: 'nowrap',
               opacity: replaceBtnDisabled ? 0.5 : 1,

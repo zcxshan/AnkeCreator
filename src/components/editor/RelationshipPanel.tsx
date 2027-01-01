@@ -215,13 +215,13 @@ export function RelationshipPanel({ storyId }: Props) {
                     <div className="ml-auto flex gap-1">
                       <button
                         onClick={() => (isEditing ? cancelEdit() : startEdit(r))}
-                        className="bg-[var(--bg-hover)] text-[var(--text-secondary)] px-1.5 py-0.5 rounded"
+                        className="bg-[var(--bg-hover)] text-[var(--text-secondary)] px-2.5 min-h-[28px] inline-flex items-center rounded active:scale-95"
                       >
                         {isEditing ? '取消' : '编辑'}
                       </button>
                       <button
                         onClick={() => handleDelete(r.id)}
-                        className="bg-[var(--bg-hover)] text-[var(--text-secondary)] px-1.5 py-0.5 rounded"
+                        className="bg-[var(--bg-hover)] text-[var(--text-secondary)] px-2.5 min-h-[28px] inline-flex items-center rounded active:scale-95"
                       >
                         删除
                       </button>

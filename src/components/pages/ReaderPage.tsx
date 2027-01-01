@@ -634,7 +634,8 @@ export function ReaderPage({ onBack }: ReaderPageProps) {
                           onClick={() => setFontSize(fs)}
                           style={{
                             ...toolbarBtnStyle(colors),
-                            padding: '2px 10px',
+                            padding: '4px 10px',
+                            minHeight: 28,
                             fontSize: fs === 'small' ? 11 : fs === 'medium' ? 13 : 15,
                             fontWeight: 700,
                             color: fontSize === fs ? colors.accent : colors.textSecondary,
@@ -656,7 +657,7 @@ export function ReaderPage({ onBack }: ReaderPageProps) {
                           onClick={() => setTheme(t)}
                           className={`reader-swatch-${t}`}
                           style={{
-                            width: 24, height: 24, borderRadius: '50%',
+                            width: 32, height: 32, borderRadius: '50%',
                             border: theme === t ? `2px solid ${colors.accent}` : '2px solid var(--reader-ink)',
                             boxShadow: theme === t ? 'none' : '0 2px 0 var(--reader-ink)',
                             cursor: 'pointer',
@@ -691,7 +692,8 @@ export function ReaderPage({ onBack }: ReaderPageProps) {
                     onClick={() => setFontSize(fs)}
                     style={{
                       ...toolbarBtnStyle(colors),
-                      padding: '2px 10px',
+                      padding: '4px 10px',
+                      minHeight: 28,
                       fontSize: fs === 'small' ? 11 : fs === 'medium' ? 13 : 15,
                       fontWeight: 700,
                       color: fontSize === fs ? colors.accent : colors.textSecondary,
@@ -713,7 +715,7 @@ export function ReaderPage({ onBack }: ReaderPageProps) {
                     onClick={() => setTheme(t)}
                     className={`reader-swatch-${t}`}
                     style={{
-                      width: 24, height: 24, borderRadius: '50%',
+                      width: 32, height: 32, borderRadius: '50%',
                       border: theme === t ? `2px solid ${colors.accent}` : '2px solid var(--reader-ink)',
                             boxShadow: theme === t ? 'none' : '0 2px 0 var(--reader-ink)',
                       cursor: 'pointer',

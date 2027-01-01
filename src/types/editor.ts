@@ -219,7 +219,7 @@ export const NGA_COLORS: { label: string; value: string; cssColor: string }[] = 
 /** NGA 默认颜色：黑色 */
 export const NGA_DEFAULT_COLOR = 'black';
 
-/** NGA 图片尺寸 → 5 档（导出时拼到 src 后缀） */
+/** NGA 图片尺寸 → 5 档（导出时拼到 src 后缀；各档均为等比例缩放，高度自适应） */
 export const NGA_IMAGE_SIZES: {
   label: string;
   value: 'original' | 'medium' | 'thumb' | 'thumb_s' | 'thumb_ss';
@@ -228,10 +228,10 @@ export const NGA_IMAGE_SIZES: {
   height: number;
 }[] = [
   { label: '完整大小', value: 'original', suffix: '', width: 0, height: 0 },
-  { label: '640x?', value: 'medium', suffix: '.medium.jpg', width: 640, height: 0 },
-  { label: '320x240', value: 'thumb', suffix: '.thumb.jpg', width: 320, height: 240 },
-  { label: '130x91', value: 'thumb_s', suffix: '.thumb_s.jpg', width: 130, height: 91 },
-  { label: '60x45', value: 'thumb_ss', suffix: '.thumb_ss.jpg', width: 60, height: 45 },
+  { label: '640×?', value: 'medium', suffix: '.medium.jpg', width: 640, height: 0 },
+  { label: '320×?', value: 'thumb', suffix: '.thumb.jpg', width: 320, height: 0 },
+  { label: '130×?', value: 'thumb_s', suffix: '.thumb_s.jpg', width: 130, height: 0 },
+  { label: '60×?', value: 'thumb_ss', suffix: '.thumb_ss.jpg', width: 60, height: 0 },
 ];
 
 /** NGA 默认图片尺寸 */

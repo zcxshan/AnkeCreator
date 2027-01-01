@@ -134,7 +134,7 @@ export function QuickDicePanel() {
         <button
           onClick={() => doRoll(expr)}
           disabled={isRolling}
-          className={`${`px-3 py-1 text-xs rounded-md font-medium disabled:opacity-60 disabled:cursor-not-allowed ${isRolling ? 'anke-dice-playground-press' : ''}`} bg-[var(--accent)] text-[var(--text-on-accent)] border border-[color:var(--accent)]`}
+          className={`${`px-3.5 h-8 inline-flex items-center justify-center text-xs rounded-md font-medium disabled:opacity-60 disabled:cursor-not-allowed ${isRolling ? 'anke-dice-playground-press' : ''}`} bg-[var(--accent)] text-[var(--text-on-accent)] border border-[color:var(--accent)] active:scale-95`}
         >
           投
         </button>
@@ -148,7 +148,7 @@ export function QuickDicePanel() {
               doRoll(p);
             }}
             disabled={isRolling}
-            className="bg-[var(--bg-hover)] text-[var(--text-secondary)] border border-[color:var(--border-color)] text-[12px] px-1.5 py-0.5 rounded disabled:opacity-40 disabled:cursor-not-allowed"
+            className="bg-[var(--bg-hover)] text-[var(--text-secondary)] border border-[color:var(--border-color)] text-[12px] px-2 min-h-[28px] inline-flex items-center rounded disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
           >
             {p}
           </button>
@@ -180,7 +180,7 @@ export function QuickDicePanel() {
           {!isRolling && result && (
             <button
               onClick={handleCopy}
-              className="border-[color:var(--accent)] text-[var(--accent)] bg-transparent cursor-pointer text-[12px] px-2 py-1 rounded border shrink-0"
+              className="border-[color:var(--accent)] text-[var(--accent)] bg-transparent cursor-pointer text-[12px] px-2.5 h-7 inline-flex items-center rounded border shrink-0 active:scale-95"
               title="复制骰点文本"
             >
               <span className="inline-flex items-center gap-1">
@@ -243,7 +243,7 @@ const DiceRecordItem = memo(function DiceRecordItem({
       {/* 单条删除 */}
       <button
         onClick={() => onRemove(r.id)}
-        className="text-[var(--text-muted)] bg-transparent absolute top-1 right-1 w-5 h-5 flex items-center justify-center rounded text-[12px] leading-none"
+        className="text-[var(--text-muted)] bg-transparent absolute top-1 right-1 w-7 h-7 flex items-center justify-center rounded hover:bg-[var(--bg-hover)] active:scale-90 text-[14px] leading-none"
         title="删除该条记录"
         onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--danger)'; }}
         onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--text-muted)'; }}
@@ -278,7 +278,7 @@ const DiceRecordItem = memo(function DiceRecordItem({
         <div className="flex items-center gap-1 shrink-0">
           <button
             onClick={() => onInsertUnrolledDice(r.sectionId, r.payloadSnapshot)}
-            className="border-[color:var(--accent)] text-[var(--accent)] bg-transparent text-[12px] px-2 py-1 rounded-md font-medium border"
+            className="border-[color:var(--accent)] text-[var(--accent)] bg-transparent text-[12px] px-2.5 h-7 inline-flex items-center rounded-md font-medium border active:scale-95"
             title="在当前光标插入一个相同格式未掷骰的骰子"
           >
             插入
@@ -286,14 +286,14 @@ const DiceRecordItem = memo(function DiceRecordItem({
           <button
             onClick={() => onRestoreDice(r.sectionId, r.payloadSnapshot)}
             disabled={diceExists}
-            className="border-[color:var(--accent)] text-[var(--accent)] bg-transparent text-[12px] px-2 py-1 rounded-md font-medium border disabled:opacity-40 disabled:cursor-not-allowed"
+            className="border-[color:var(--accent)] text-[var(--accent)] bg-transparent text-[12px] px-2.5 h-7 inline-flex items-center rounded-md font-medium border disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
             title={diceExists ? '该骰子仍在编辑区，无需恢复' : '在编辑区重新插入一个相同的骰子'}
           >
             恢复
           </button>
           <button
             onClick={() => onJumpToDice(r.sectionId, r.payloadSnapshot)}
-            className="bg-[var(--accent)] text-[var(--text-on-accent)] text-[12px] px-2 py-1 rounded-md font-medium"
+            className="bg-[var(--accent)] text-[var(--text-on-accent)] text-[12px] px-2.5 h-7 inline-flex items-center rounded-md font-medium active:scale-95"
           >
             跳转
           </button>
@@ -448,7 +448,7 @@ export function DiceHistoryPanel({
     return (
       <button
         onClick={() => setGroupMode(mode)}
-        className="px-2 py-1 text-[12px] font-medium"
+        className="px-2.5 h-7 inline-flex items-center text-[12px] font-medium"
         style={{
           background: active ? 'var(--accent)' : 'var(--bg-card)',
           color: active ? 'var(--text-on-accent)' : 'var(--text-secondary)',
@@ -487,7 +487,7 @@ export function DiceHistoryPanel({
         {totalCount > 0 && (
           <button
             onClick={() => setPendingClearDice(true)}
-            className="border-[color:var(--border-color)] text-[var(--text-secondary)] text-[12px] px-2 py-1 rounded-md border transition-colors"
+            className="border-[color:var(--border-color)] text-[var(--text-secondary)] text-[12px] px-2.5 h-7 inline-flex items-center rounded-md border transition-colors active:scale-95"
             onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--danger)'; e.currentTarget.style.borderColor = 'var(--danger)'; }}
             onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--text-secondary)'; e.currentTarget.style.borderColor = 'var(--border-color)'; }}
           >

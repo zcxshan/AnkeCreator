@@ -74,6 +74,15 @@ export const RightPanel = memo(function RightPanel({
   const [blockCollapsed, setBlockCollapsed] = useState({ search: false, quickJump: false });
   const toggleBlock = (key: 'search' | 'quickJump') =>
     setBlockCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
+  // Ctrl+F：确保搜索区块展开并切回当前节搜索
+  useEffect(() => {
+    const openSearch = () => {
+      setSearchMode('current');
+      setBlockCollapsed((prev) => (prev.search ? { ...prev, search: false } : prev));
+    };
+    window.addEventListener('anke-open-search', openSearch);
+    return () => window.removeEventListener('anke-open-search', openSearch);
+  }, []);
   // 全作品搜索跳转：切换到对应作品 + 节，并切回当前节搜索便于继续编辑
   const setActiveStory = useStoryStore((s) => s.setActiveStory);
   const setActiveSection = useStoryStore((s) => s.setActiveSection);
@@ -218,7 +227,7 @@ export const RightPanel = memo(function RightPanel({
                 {/* NGA 尺寸选择 */}
                 <div className="mb-3">
                   <div className="text-[var(--text-secondary)] text-[12px] mb-1">
-                    尺寸预设（点击切换）
+                    尺寸预设（等比例缩放）
                   </div>
                   <div className="grid grid-cols-5 gap-1">
                     {NGA_IMAGE_SIZES.map((s) => {
@@ -267,7 +276,7 @@ export const RightPanel = memo(function RightPanel({
                   />
                 </div>
                 <div className="text-[var(--text-secondary)] text-[12px]">
-                  提示：点击上方尺寸预设调整大小，导出时会拼接到图片 URL 后缀。
+                  提示：点击上方尺寸预设调整大小，各档均按原图比例等比例缩放，导出时会拼接到图片 URL 后缀。
                 </div>
               </div>
             )}
@@ -286,7 +295,7 @@ export const RightPanel = memo(function RightPanel({
                       type="button"
                       onClick={() => setSearchMode(mode)}
                       style={{
-                        padding: '4px 8px',
+                        padding: '8px 10px',
                         fontSize: 12,
                         fontWeight: active ? 600 : 400,
                         background: active ? 'var(--bg-hover)' : 'transparent',

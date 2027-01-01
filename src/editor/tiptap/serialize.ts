@@ -83,8 +83,27 @@ export function hasProseMirrorArtifacts(html: string): boolean {
  *   - 普通 <blockquote> 缺 data-type="quote-block"
  * 缺属性会让 NodeView / BBCode 导出只能走兜底分支，补默认值可保证往返一致。
  */
+function needsBusinessBlockNormalization(html: string): boolean {
+  if (html.includes('collapse-block')) {
+    const collapseTagRe = /<div\b[^>]*\bdata-type=["']collapse-block["'][^>]*>/gi;
+    let match: RegExpExecArray | null;
+    while ((match = collapseTagRe.exec(html))) {
+      const tag = match[0];
+      if (!/\bdata-title=["'][^"']+["']/.test(tag) || !/\bdata-collapsed=/.test(tag)) return true;
+    }
+  }
+  if (html.includes('<blockquote')) {
+    const quoteTagRe = /<blockquote\b[^>]*>/gi;
+    let match: RegExpExecArray | null;
+    while ((match = quoteTagRe.exec(html))) {
+      if (!/\bdata-type=["'][^"']+["']/.test(match[0])) return true;
+    }
+  }
+  return false;
+}
+
 export function sanitizeBusinessBlocks(html: string): string {
-  if (!html) return html;
+  if (!html || !needsBusinessBlockNormalization(html)) return html;
   const host = document.createElement('div');
   host.innerHTML = html;
   host.querySelectorAll('div[data-type="collapse-block"]').forEach((element) => {

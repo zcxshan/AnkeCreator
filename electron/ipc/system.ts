@@ -20,6 +20,12 @@ export function registerSystemIpc(getWindow: () => BrowserWindow | null): void {
     if (win.isMaximized()) win.unmaximize()
     else win.maximize()
   })
+  ipcMain.on('window:toggle-fullscreen', () => {
+    const win = getWindow()
+    if (!win) return
+    win.setFullScreen(!win.isFullScreen())
+  })
+  ipcMain.handle('window:is-fullscreen', () => getWindow()?.isFullScreen() ?? false)
   ipcMain.on('window:close', () => {
     getWindow()?.close()
   })

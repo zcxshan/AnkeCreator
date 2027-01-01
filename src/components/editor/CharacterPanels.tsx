@@ -18,6 +18,7 @@ import {
 } from '../character/CharacterOverviewPanels';
 import { VariantGroupHeader } from '../character/VariantCategoryInput';
 import { VariantCategoryDialog } from '../character/VariantCategoryDialog';
+import { AttributeCopyDialog } from '../character/AttributeCopyDialog';
 import { useMarqueeSelection, MarqueeOverlay } from '../common/useMarqueeSelection';
 import {
   collectVariantCategories,
@@ -803,6 +804,7 @@ function CharacterEditorInline({
   const [pendingDeleteVariant, setPendingDeleteVariant] = useState<{ id: string; name: string } | null>(null);
   const [pendingNewAttr, setPendingNewAttr] = useState(false);
   const [newAttrName, setNewAttrName] = useState('');
+  const [copyAttrOpen, setCopyAttrOpen] = useState(false);
 
   // 批量添加：属性（属性名:属性值 多行） / 差分（名称|URL 或纯 URL 多行）
   const [batchAttrOpen, setBatchAttrOpen] = useState(false);
@@ -1090,6 +1092,13 @@ function CharacterEditorInline({
           </span>
           <div className="ml-auto flex items-center gap-1">
             <button
+              onClick={() => setCopyAttrOpen(true)}
+              className="an-chip"
+              title="从其他角色复刻属性，或把当前角色属性复刻给其他角色"
+            >
+              <Icon name="copy" size={11} /> 复刻
+            </button>
+            <button
               onClick={() => setPendingNewAttr(true)}
               className="an-chip"
               title="添加一条属性"
@@ -1293,7 +1302,7 @@ function CharacterEditorInline({
                         <button
                           onClick={() => moveVariant(v.id, -1)}
                           disabled={!hasPrev}
-                          className="text-[11px] px-1 py-0.5 rounded disabled:opacity-30 text-[var(--text-secondary)]"
+                          className="text-[11px] min-w-[28px] min-h-[28px] inline-flex items-center justify-center px-1.5 rounded disabled:opacity-30 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:scale-90"
                           title="在同分类内上移"
                         >
                           ↑
@@ -1301,7 +1310,7 @@ function CharacterEditorInline({
                         <button
                           onClick={() => moveVariant(v.id, 1)}
                           disabled={!hasNext}
-                          className="text-[11px] px-1 py-0.5 rounded disabled:opacity-30 text-[var(--text-secondary)]"
+                          className="text-[11px] min-w-[28px] min-h-[28px] inline-flex items-center justify-center px-1.5 rounded disabled:opacity-30 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:scale-90"
                           title="在同分类内下移"
                         >
                           ↓
@@ -1328,7 +1337,7 @@ function CharacterEditorInline({
                           onClick={() => {
                             setPendingDeleteVariant({ id: v.id, name: v.name });
                           }}
-                          className="text-[11px] px-1 py-0.5 rounded text-[var(--danger)]"
+                          className="text-[11px] min-w-[28px] min-h-[28px] inline-flex items-center justify-center px-1.5 rounded text-[var(--danger)] hover:bg-[var(--bg-hover)] active:scale-90"
                           title="删除"
                         >
                           <Icon name="x" size={13} />
@@ -1499,6 +1508,12 @@ function CharacterEditorInline({
         selectedCount={selectedVariantIds.length}
         onConfirm={handleCategoryDialogConfirm}
         onClose={() => setCategoryDialogOpen(false)}
+      />
+
+      <AttributeCopyDialog
+        open={copyAttrOpen}
+        sourceId={character.id}
+        onClose={() => setCopyAttrOpen(false)}
       />
 
       {/* 资源库选图：头像单选 / 差分多选 */}

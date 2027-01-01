@@ -51,8 +51,8 @@ const closeBtnStyle: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
-  width: 20,
-  height: 20,
+  width: 28,
+  height: 28,
   padding: 0,
   border: 'none',
   borderRadius: 6,
@@ -73,7 +73,7 @@ const tabsStyle: React.CSSProperties = {
 function tabStyle(active: boolean): React.CSSProperties {
   return {
     flex: '0 0 auto',
-    padding: '2px 8px',
+    padding: '6px 10px',
     fontSize: 11,
     lineHeight: 1.6,
     borderRadius: 999,
@@ -131,7 +131,7 @@ const customInputStyle: React.CSSProperties = {
 
 const customBtnStyle: React.CSSProperties = {
   alignSelf: 'flex-end',
-  padding: '3px 12px',
+  padding: '6px 14px',
   fontSize: 12,
   fontWeight: 700,
   border: '2px solid var(--an-ink)',

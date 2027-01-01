@@ -14,6 +14,7 @@ import { ImageLibraryPicker, type PickedLibraryImage } from '../common/ImageLibr
 import { useToastStore } from '../../store/toastStore';
 import { VariantGroupHeader } from './VariantCategoryInput';
 import { VariantCategoryDialog } from './VariantCategoryDialog';
+import { AttributeCopyDialog } from './AttributeCopyDialog';
 import { useMarqueeSelection, MarqueeOverlay } from '../common/useMarqueeSelection';
 import {
   collectVariantCategories,
@@ -448,6 +449,7 @@ function CharacterEditorModal({
   const [pendingDeleteVariant, setPendingDeleteVariant] = useState<{ id: string; name: string } | null>(null);
   const [batchVariantOpen, setBatchVariantOpen] = useState(false);
   const [batchAttrOpen, setBatchAttrOpen] = useState(false);
+  const [copyAttrOpen, setCopyAttrOpen] = useState(false);
 
   /**
    * 解析批量输入文本。每行以 "key:value" 形式，相邻多对用逗号或换行分隔。
@@ -827,13 +829,24 @@ function CharacterEditorModal({
           <div className="rounded-xl border border-[color:var(--border-color)] bg-[var(--bg-card)] p-3">
             <div className="flex items-center justify-between gap-2 mb-2">
               <label className="text-xs font-semibold" style={{ color: labelColor }}>属性表</label>
-              <button
-                onClick={() => setBatchAttrOpen(true)}
-                className="bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[color:var(--border-color)] text-[12px] px-2.5 py-1 rounded-full whitespace-nowrap hover:bg-[var(--bg-hover)]"
-                title="批量添加属性"
-              >
-                批量添加
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => setCopyAttrOpen(true)}
+                  className="bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[color:var(--border-color)] text-[12px] px-2.5 py-1 rounded-full whitespace-nowrap hover:bg-[var(--bg-hover)]"
+                  title="从其他角色复刻属性，或把当前角色属性复刻给其他角色"
+                >
+                  <span className="inline-flex items-center gap-1">
+                    <Icon name="copy" size={12} /> 复刻属性
+                  </span>
+                </button>
+                <button
+                  onClick={() => setBatchAttrOpen(true)}
+                  className="bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[color:var(--border-color)] text-[12px] px-2.5 py-1 rounded-full whitespace-nowrap hover:bg-[var(--bg-hover)]"
+                  title="批量添加属性"
+                >
+                  批量添加
+                </button>
+              </div>
             </div>
             <AttributeTable
               attributes={character.attributes || {}}
@@ -1195,6 +1208,12 @@ function CharacterEditorModal({
         selectedCount={selectedVariantIds.length}
         onConfirm={handleCategoryDialogConfirm}
         onClose={() => setCategoryDialogOpen(false)}
+      />
+
+      <AttributeCopyDialog
+        open={copyAttrOpen}
+        sourceId={character.id}
+        onClose={() => setCopyAttrOpen(false)}
       />
 
       <InputDialog

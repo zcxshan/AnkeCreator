@@ -20,7 +20,6 @@ import { BulletList, ListItem, OrderedList } from '@tiptap/extension-list'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { Color, FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style'
 import { Link } from '@tiptap/extension-link'
-import { Placeholder } from '@tiptap/extension-placeholder'
 import { Subscript } from '@tiptap/extension-subscript'
 import { Superscript } from '@tiptap/extension-superscript'
 import { TextAlign } from '@tiptap/extension-text-align'
@@ -191,6 +190,18 @@ export const AnkeHardBreak = Node.create({
   },
   renderHTML() {
     return ['br']
+  },
+  addKeyboardShortcuts() {
+    const insertHardBreak = () => {
+      const { state, view } = this.editor
+      const node = state.schema.nodes.hardBreak.create()
+      view.dispatch(state.tr.replaceSelectionWith(node).scrollIntoView())
+      return true
+    }
+    return {
+      'Shift-Enter': insertHardBreak,
+      'Mod-Enter': insertHardBreak,
+    }
   },
 })
 
@@ -773,8 +784,6 @@ export function createAnkeExtensions(): Extensions {
     // 决定内部 <img>（inline-block）在整行中的位置（对应旧内核
     // setImageBlockAlign 改父容器 text-align 的行为）。
     TextAlign.configure({ types: ['paragraph', 'imageBlock'] }),
-    // 空文档占位符渲染在首个段落内部（与光标同一行），点占位文字即可从最前面开始输入
-    Placeholder.configure({ placeholder: '开始写作…' }),
 
     // 撤销 / 重做（开源内核）
     AnkeUndoRedo,

@@ -9,57 +9,71 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMetaStore } from '../../store/metaStore';
 import { useStoryStore } from '../../store/storyStore';
+import { useSettingStore } from '../../store/settingStore';
 import { Icon } from '../common/Icon';
 import { toDisplaySrc } from '../../utils/imageStorage';
-
-// ------------------------------------------------------------
-// 数值解析：把属性文本转成 0~100 的维度值
-// - "80" / "80/100" / "力量80" → 取第一个数字
-// - "S/A/B/C/D/E" 字母分级 → 映射为分数
-// - 其它（纯文字描述）→ 不参与雷达图，只在下方列表里展示
-// ------------------------------------------------------------
-const GRADE_MAP: Record<string, number> = {
-  SS: 100,
-  'S+': 98,
-  S: 95,
-  'A+': 90,
-  A: 85,
-  'B+': 78,
-  B: 70,
-  'C+': 62,
-  C: 55,
-  'D+': 45,
-  D: 38,
-  E: 25,
-  F: 12,
-};
-
-export function attributeToScore(raw: unknown): number | null {
-  const text = String(raw ?? '').trim();
-  if (!text) return null;
-  const num = text.match(/-?\d+(?:\.\d+)?/);
-  if (num) {
-    const n = parseFloat(num[0]);
-    if (Number.isFinite(n)) return Math.max(0, n);
-  }
-  const grade = GRADE_MAP[text.toUpperCase()];
-  return grade === undefined ? null : grade;
-}
+import { AttributeCopyDialog } from './AttributeCopyDialog';
+import {
+  ATTRIBUTE_GRADES,
+  normalizeAttributeSValue,
+  resolveAttributeGrade,
+  type AttributeGrade,
+} from '../../utils/attributeGrades';
 
 // ============================================================
-// 属性面板（单选角色 + 多边形雷达图）
+// 属性面板（单选角色 + 固定大小多边形雷达图）
+// 雷达图按 E-D-C-B-A-S 等级刻度显示；S 阈值由用户设置，数值可超过 S。
 // ============================================================
 
 interface Dimension {
   key: string;
-  value: number;
   raw: string;
+  ratio: number;
+  grade: AttributeGrade;
+  numeric: number | null;
 }
+
+const GRADE_COLOR: Record<AttributeGrade, string> = {
+  E: 'var(--an-ink-soft)',
+  D: '#6b8fb5',
+  C: '#4c9a86',
+  B: '#5b78c7',
+  A: '#9b6bd1',
+  S: '#e2557a',
+};
+
+const GRADE_HINT: Record<AttributeGrade, string> = {
+  E: '低于 20% S',
+  D: '20% S 以上',
+  C: '40% S 以上',
+  B: '60% S 以上',
+  A: '80% S 以上',
+  S: '达到或超过 S',
+};
 
 export function CharacterAttributesPanel() {
   const characters = useMetaStore((s) => s.characters);
   const activeStoryId = useStoryStore((s) => s.activeStoryId);
   const editingCharacterId = useMetaStore((s) => s.editingCharacterId);
+  const attributeSValue = useSettingStore((s) => s.attributeSValue);
+  const setAttributeSValue = useSettingStore((s) => s.setAttributeSValue);
+  const [sDraft, setSDraft] = useState(String(attributeSValue));
+  const [copyOpen, setCopyOpen] = useState(false);
+
+  useEffect(() => {
+    setSDraft(String(attributeSValue));
+  }, [attributeSValue]);
+
+  const commitSValue = () => {
+    const n = parseFloat(sDraft);
+    if (Number.isFinite(n) && n > 0) {
+      const next = normalizeAttributeSValue(n);
+      setAttributeSValue(next);
+      setSDraft(String(next));
+    } else {
+      setSDraft(String(attributeSValue));
+    }
+  };
 
   const list = useMemo(
     () =>
@@ -93,11 +107,16 @@ export function CharacterAttributesPanel() {
 
   const dims: Dimension[] = useMemo(() => {
     const parsed = entries
-      .map(([key, raw]) => ({ key, raw: String(raw ?? ''), value: attributeToScore(raw) }))
-      .filter((d) => d.value !== null) as Dimension[];
+      .map(([key, raw]) => {
+        const res = resolveAttributeGrade(raw, attributeSValue);
+        return res
+          ? { key, raw: res.raw, ratio: res.ratio, grade: res.grade, numeric: res.numeric }
+          : null;
+      })
+      .filter((d): d is Dimension => d !== null);
     // 雷达图最多 8 维：取数值维度前 8 个，避免轴太多看不清
     return parsed.slice(0, 8);
-  }, [entries]);
+  }, [entries, attributeSValue]);
 
   const plainEntries = useMemo(
     () => entries.filter(([k]) => !dims.some((d) => d.key === k)),
@@ -111,9 +130,20 @@ export function CharacterAttributesPanel() {
         <div className="flex items-center gap-1 px-1 pb-1.5">
           <Icon name="user" size={12} />
           <span className="text-[11px] font-semibold text-[var(--an-ink)]">选择角色</span>
-          <span className="ml-auto text-[10px] text-[var(--text-muted)]">
-            {list.length} 人
-          </span>
+          <span className="text-[10px] text-[var(--text-muted)]">{list.length} 人</span>
+          <button
+            type="button"
+            onClick={() => setCopyOpen(true)}
+            disabled={!current || list.length < 2}
+            className="an-chip ml-auto"
+            style={{
+              opacity: !current || list.length < 2 ? 0.45 : 1,
+              cursor: !current || list.length < 2 ? 'not-allowed' : 'pointer',
+            }}
+            title="把指定角色的属性快速复刻给其他角色"
+          >
+            <Icon name="copy" size={11} /> 复刻属性
+          </button>
         </div>
         <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
           {list.length === 0 && (
@@ -152,25 +182,66 @@ export function CharacterAttributesPanel() {
           <EmptyHint text="该角色还没有属性，先在角色编辑里添加" />
         ) : (
           <>
+            {/* S 级阈值：用户自定义，所有角色共用；属性值允许超过 S */}
+            <div className="mt-1 flex items-center gap-2 px-1 flex-wrap">
+              <label
+                className="text-[11px] text-[var(--text-secondary)] inline-flex items-center gap-1"
+                htmlFor="attribute-s-value"
+              >
+                S 级阈值
+              </label>
+              <input
+                id="attribute-s-value"
+                type="number"
+                min={1}
+                step="any"
+                value={sDraft}
+                onChange={(e) => setSDraft(e.target.value)}
+                onBlur={commitSValue}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                }}
+                className="an-input !py-0.5 !px-2 !text-[11px] w-[76px]"
+                title="S 级对应的属性数值；超过该值仍显示为 S，雷达图固定按 S 封顶"
+              />
+              <span className="text-[10px] text-[var(--text-muted)]">
+                数值可超过 S，雷达图按 S 封顶
+              </span>
+            </div>
+
             <div
               className="mt-1 rounded-[var(--an-radius-sm)] px-1 pt-1 pb-2"
               style={{ background: 'var(--an-paper)', border: '1px solid var(--an-ink-faint)' }}
             >
-              <AttributeRadar dims={dims} characterName={current.name} />
+              <AttributeRadar
+                dims={dims}
+                characterName={current.name}
+                sValue={attributeSValue}
+              />
             </div>
 
-            {/* 数值属性：带进度条（与雷达图同一相对刻度） */}
+            {/* 数值属性：带进度条（与雷达图同一 S 刻度） */}
             {dims.length > 0 && (
               <div className="mt-2 space-y-1">
                 {dims.map((d) => {
-                  const barMax = Math.max(...dims.map((x) => x.value), 1);
-                  const pct = Math.max(6, Math.round((d.value / barMax) * 100));
+                  const pct = Math.max(4, Math.min(100, Math.round(d.ratio * 100)));
                   return (
                     <div key={d.key} className="px-1">
                       <div className="flex items-center justify-between text-[11px] mb-[2px]">
                         <span className="text-[var(--text-secondary)] truncate">{d.key}</span>
-                        <span className="text-[var(--an-ink)] font-semibold shrink-0 ml-1">
-                          {d.raw}
+                        <span className="inline-flex items-center gap-1 shrink-0 ml-1">
+                          <span className="text-[var(--an-ink)] font-semibold">{d.raw}</span>
+                          <span
+                            className="px-1 rounded-[4px] text-[10px] font-bold leading-[15px]"
+                            style={{
+                              color: GRADE_COLOR[d.grade],
+                              border: `1px solid ${GRADE_COLOR[d.grade]}`,
+                              background: 'var(--an-card)',
+                            }}
+                            title={`${d.grade} 级（${GRADE_HINT[d.grade]}）`}
+                          >
+                            {d.grade}
+                          </span>
                         </span>
                       </div>
                       <div
@@ -179,7 +250,7 @@ export function CharacterAttributesPanel() {
                       >
                         <div
                           className="h-full rounded-full"
-                          style={{ width: `${pct}%`, background: 'var(--an-pink)' }}
+                          style={{ width: `${pct}%`, background: GRADE_COLOR[d.grade] }}
                         />
                       </div>
                     </div>
@@ -216,6 +287,12 @@ export function CharacterAttributesPanel() {
           </>
         )}
       </div>
+
+      <AttributeCopyDialog
+        open={copyOpen}
+        sourceId={current?.id || selectedId}
+        onClose={() => setCopyOpen(false)}
+      />
     </div>
   );
 }
@@ -230,14 +307,44 @@ function EmptyHint({ text }: { text: string }) {
 }
 
 /** 多边形雷达图（纯 SVG，随容器宽度自适应） */
-function AttributeRadar({ dims, characterName }: { dims: Dimension[]; characterName?: string }) {
+function AttributeRadar({
+  dims,
+  characterName,
+  sValue,
+}: {
+  dims: Dimension[];
+  characterName?: string;
+  sValue: number;
+}) {
   const size = 240;
   const center = size / 2;
-  const radius = size / 2 - 34;
+  const radius = 80;
+  const RING_RATIOS = [0.2, 0.4, 0.6, 0.8, 1];
+  const RING_LABELS: AttributeGrade[] = ['D', 'C', 'B', 'A', 'S'];
+
+  const gradeLegend = (
+    <div className="flex items-center justify-center gap-1 flex-wrap px-1 mt-0.5">
+      {ATTRIBUTE_GRADES.map((g) => (
+        <span
+          key={g}
+          title={`${g}：${GRADE_HINT[g]}`}
+          className="px-1 rounded-[4px] text-[10px] font-bold leading-[15px]"
+          style={{
+            color: GRADE_COLOR[g],
+            border: `1px solid ${GRADE_COLOR[g]}`,
+            background: 'var(--an-card)',
+          }}
+        >
+          {g}
+        </span>
+      ))}
+      <span className="text-[9.5px] text-[var(--text-muted)] ml-1">S = {sValue}</span>
+    </div>
+  );
 
   if (dims.length < 3) {
     return (
-      <div className="flex flex-col items-center justify-center py-6 gap-1">
+      <div className="flex flex-col items-center justify-center py-5 gap-1">
         <div className="relative" aria-hidden>
           <svg viewBox={`0 0 ${size} ${size}`} className="w-[120px] h-[120px] opacity-40">
             <polygon
@@ -257,14 +364,12 @@ function AttributeRadar({ dims, characterName }: { dims: Dimension[]; characterN
         <span className="text-[11px] text-[var(--text-muted)] text-center max-w-[200px]">
           至少 3 条数值属性才能生成雷达图（当前 {dims.length} 条）
         </span>
+        {gradeLegend}
       </div>
     );
   }
 
   const n = dims.length;
-  // 相对归一化：以最大维度为满径，避免数值普遍偏小时多边形缩在圆心
-  const maxV = Math.max(...dims.map((d) => d.value), 1);
-  const ratioOf = (v: number) => Math.max(0.16, Math.min(1, v / maxV));
   const angleOf = (i: number) => (Math.PI * 2 * i) / n - Math.PI / 2;
   const pointAt = (i: number, ratio: number) => {
     const a = angleOf(i);
@@ -273,94 +378,128 @@ function AttributeRadar({ dims, characterName }: { dims: Dimension[]; characterN
 
   const dataPoints = dims
     .map((d, i) => {
-      const [x, y] = pointAt(i, ratioOf(d.value));
+      const [x, y] = pointAt(i, d.ratio);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(' ');
 
   return (
-    <svg
-      viewBox={`-14 -12 ${size + 28} ${size + 30}`}
-      className="w-full h-auto"
-      role="img"
-      aria-label={`${characterName || '角色'}的属性雷达图`}
-    >
-      {/* 网格环 */}
-      {[0.25, 0.5, 0.75, 1].map((r) => (
-        <polygon
-          key={r}
-          points={dims
-            .map((_, i) => {
-              const [x, y] = pointAt(i, r);
-              return `${x.toFixed(1)},${y.toFixed(1)}`;
-            })
-            .join(' ')}
-          fill="none"
-          stroke="var(--an-ink-faint)"
-          strokeWidth={r === 1 ? 1.4 : 1}
-          strokeDasharray={r === 1 ? undefined : '3 3'}
-        />
-      ))}
-      {/* 轴线 */}
-      {dims.map((d, i) => {
-        const [x, y] = pointAt(i, 1);
-        return (
-          <line
-            key={`axis-${d.key}`}
-            x1={center}
-            y1={center}
-            x2={x}
-            y2={y}
+    <div className="flex flex-col items-center">
+      {/* 固定 260×260 显示尺寸；S 阈值刻度固定，数值超过 S 时多边形封顶在外环 */}
+      <svg
+        width={260}
+        height={260}
+        viewBox="-30 -30 300 300"
+        className="block shrink-0 w-[260px] h-[260px]"
+        role="img"
+        aria-label={`${characterName || '角色'}的属性雷达图`}
+      >
+        {/* 等级网格环：20% D / 40% C / 60% B / 80% A / 100% S */}
+        {RING_RATIOS.map((r) => (
+          <polygon
+            key={r}
+            points={dims
+              .map((_, i) => {
+                const [x, y] = pointAt(i, r);
+                return `${x.toFixed(1)},${y.toFixed(1)}`;
+              })
+              .join(' ')}
+            fill="none"
             stroke="var(--an-ink-faint)"
-            strokeWidth={1}
+            strokeWidth={r === 1 ? 1.5 : 1}
+            strokeDasharray={r === 1 ? undefined : '3 3'}
           />
-        );
-      })}
-      {/* 数据多边形 */}
-      <polygon
-        points={dataPoints}
-        fill="var(--an-pink)"
-        fillOpacity={0.32}
-        stroke="var(--an-pink)"
-        strokeWidth={2}
-        strokeLinejoin="round"
-      />
-      {dims.map((d, i) => {
-        const [x, y] = pointAt(i, ratioOf(d.value));
-        return <circle key={`dot-${d.key}`} cx={x} cy={y} r={2.6} fill="var(--an-pink)" />;
-      })}
-      {/* 维度标签：名称 + 数值，按方位对齐，外层留白避免被裁掉 */}
-      {dims.map((d, i) => {
-        const a = angleOf(i);
-        const lx = center + (radius + 20) * Math.cos(a);
-        const ly = center + (radius + 18) * Math.sin(a);
-        const cosA = Math.cos(a);
-        const anchor = Math.abs(cosA) < 0.3 ? 'middle' : cosA > 0 ? 'start' : 'end';
-        return (
-          <g key={`label-${d.key}`}>
-            <text
-              x={lx}
-              y={ly}
-              textAnchor={anchor}
-              fontSize={10}
-              fontWeight={600}
-              fill="var(--an-ink)"
-            >
-              {d.key.length > 5 ? `${d.key.slice(0, 5)}…` : d.key}
-            </text>
-            <text
-              x={lx}
-              y={ly + 12}
-              textAnchor={anchor}
-              fontSize={9}
-              fill="var(--an-pink)"
-            >
-              {d.raw.length > 6 ? `${d.raw.slice(0, 6)}…` : d.raw}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+        ))}
+        {/* 等级刻度字母（沿正上方轴标注） */}
+        {RING_RATIOS.map((r, idx) => (
+          <text
+            key={`ring-label-${r}`}
+            x={center - 5}
+            y={center - radius * r + 10}
+            textAnchor="end"
+            fontSize={8.5}
+            fontWeight={700}
+            fill={GRADE_COLOR[RING_LABELS[idx]]}
+            stroke="var(--an-paper)"
+            strokeWidth={2.5}
+            paintOrder="stroke"
+          >
+            {RING_LABELS[idx]}
+          </text>
+        ))}
+        {/* 轴线 */}
+        {dims.map((d, i) => {
+          const [x, y] = pointAt(i, 1);
+          return (
+            <line
+              key={`axis-${d.key}`}
+              x1={center}
+              y1={center}
+              x2={x}
+              y2={y}
+              stroke="var(--an-ink-faint)"
+              strokeWidth={1}
+            />
+          );
+        })}
+        {/* 数据多边形 */}
+        <polygon
+          points={dataPoints}
+          fill="var(--an-pink)"
+          fillOpacity={0.32}
+          stroke="var(--an-pink)"
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
+        {dims.map((d, i) => {
+          const [x, y] = pointAt(i, d.ratio);
+          return (
+            <circle
+              key={`dot-${d.key}`}
+              cx={x}
+              cy={y}
+              r={2.6}
+              fill={GRADE_COLOR[d.grade]}
+              stroke="var(--an-card)"
+              strokeWidth={1}
+            />
+          );
+        })}
+        {/* 维度标签：名称 + 原始数值与等级，按方位对齐 */}
+        {dims.map((d, i) => {
+          const a = angleOf(i);
+          const lx = center + (radius + 20) * Math.cos(a);
+          const ly = center + (radius + 18) * Math.sin(a);
+          const cosA = Math.cos(a);
+          const anchor = Math.abs(cosA) < 0.3 ? 'middle' : cosA > 0 ? 'start' : 'end';
+          return (
+            <g key={`label-${d.key}`}>
+              <text
+                x={lx}
+                y={ly}
+                textAnchor={anchor}
+                fontSize={10}
+                fontWeight={600}
+                fill="var(--an-ink)"
+              >
+                {d.key.length > 5 ? `${d.key.slice(0, 5)}…` : d.key}
+              </text>
+              <text
+                x={lx}
+                y={ly + 12}
+                textAnchor={anchor}
+                fontSize={9}
+                fontWeight={700}
+                fill={GRADE_COLOR[d.grade]}
+              >
+                {d.grade}·{d.raw.length > 5 ? `${d.raw.slice(0, 5)}…` : d.raw}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      {gradeLegend}
+    </div>
   );
 }
 

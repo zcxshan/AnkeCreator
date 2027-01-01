@@ -64,7 +64,7 @@ export function UploadProgressDialog({
           aria-label="关闭"
           onClick={onClose}
           title="关闭"
-          className="w-6 h-6 flex items-center justify-center text-base bg-transparent border-0 rounded-[var(--radius-sm)] text-[var(--text-secondary)] cursor-pointer hover:bg-[var(--bg-hover)]"
+          className="w-8 h-8 flex items-center justify-center text-base bg-transparent border-0 rounded-[var(--radius-sm)] text-[var(--text-secondary)] cursor-pointer hover:bg-[var(--bg-hover)] active:scale-90"
         >
           <Icon name="x" size={14} />
         </button>

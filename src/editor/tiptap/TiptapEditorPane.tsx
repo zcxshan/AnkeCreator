@@ -35,6 +35,7 @@ import { EditorState } from '@tiptap/pm/state';
 import { EditorToolbar, type ShortcutHandlers } from '../../components/editor/EditorToolbar';
 import { ContextMenu, type ContextMenuItemConfig } from '../../components/common/ContextMenu';
 import { useEditorStore } from '../../store/editorStore';
+import { useSettingStore } from '../../store/settingStore';
 import { useToastStore } from '../../store/toastStore';
 import { openImageLightbox } from '../../store/lightboxStore';
 import { countWordsFromHtml } from '../../components/pages/HomePage';
@@ -43,7 +44,9 @@ import { setLastEditorRange, domShowsContent } from './domState';
 import type { DiceBlockPayloadV2 } from '../../types';
 import { uploadImagesWithProgress } from '../../utils/uploadImage';
 
+import type { EditorView } from '@tiptap/pm/view';
 import { createAnkeExtensions } from './schema';
+import { setActiveAnkeEditor } from './activeEditor';
 import { ankeNodeViews, setAnkeNodeViewHandlers } from './nodeViews';
 import { createAnkeCommands } from './commands';
 import { normalizePastedHtml } from './pasteNormalize';
@@ -243,6 +246,9 @@ export function TiptapEditorPane({
   const internalDivRef = useRef<HTMLDivElement | null>(null);
   const divRef = (editorRef ?? internalDivRef) as React.MutableRefObject<HTMLElement | null>;
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const typewriterMode = useSettingStore((s) => s.typewriterMode);
+  const firstLineIndent = useSettingStore((s) => s.firstLineIndent);
+  const ruledLines = useSettingStore((s) => s.ruledLines);
   /** 最近一次与外部同步过的 content 字符串（避免回声重写 + 误清撤销栈） */
   const lastContentRef = useRef<string>('');
   /** 当前 DOM 中内容真正所属的节。切节时 store.sectionId 会先变，
@@ -279,12 +285,43 @@ export function TiptapEditorPane({
   const editorRefInternal = useRef<Editor | null>(null);
 
   // 自定义右键菜单
-  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; hasSelection: boolean } | null>(
-    null,
-  );
+  const [ctxMenu, setCtxMenu] = useState<{
+    x: number;
+    y: number;
+    hasSelection: boolean;
+    inTable: boolean;
+  } | null>(null);
 
   // Ctrl+滚轮缩放编辑区（50%~200%，不持久化）
   const [zoom, setZoom] = useState(1);
+  const typewriterModeRef = useRef(typewriterMode);
+  typewriterModeRef.current = typewriterMode;
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+
+  /** 打字机模式：输入时把当前光标行滚到编辑区约 36% 高度处，保持视线稳定 */
+  const keepTypewriterCaretPosition = (current: Editor) => {
+    if (!typewriterModeRef.current) return;
+    const scrollEl = scrollRef.current;
+    if (!scrollEl) return;
+    try {
+      const coords = current.view.coordsAtPos(current.state.selection.head);
+      const scrollRect = scrollEl.getBoundingClientRect();
+      const caretY = coords.top - scrollRect.top;
+      const targetY = scrollEl.clientHeight * 0.36;
+      const delta = caretY - targetY;
+      if (Math.abs(delta) > 6) {
+        const z = zoomRef.current || 1;
+        const maxScroll = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
+        scrollEl.scrollTop = Math.max(
+          0,
+          Math.min(maxScroll, scrollEl.scrollTop + delta / z),
+        );
+      }
+    } catch {
+      // 光标坐标不可用时忽略，不影响输入
+    }
+  };
   const [showZoomHint, setShowZoomHint] = useState(false);
   const zoomHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showZoomHintFor = (ms: number) => {
@@ -405,11 +442,46 @@ export function TiptapEditorPane({
   // 粘贴：仅在 Ctrl+Shift+V 时降级为纯文本，其余交给 ProseMirror
   // （schema 解析天然丢弃不受支持的标记，替代旧内核的手工清洗流程）
   // ------------------------------------------------------------
-  const handleEditorPaste = (view: { pasteText: (text: string, event?: ClipboardEvent) => boolean }, event: ClipboardEvent): boolean => {
-    if (!pasteAsPlainRef.current) return false;
+  const insertPlainText = (view: EditorView, event: ClipboardEvent, raw: string): boolean => {
+    const text = raw.replace(/\r\n?/g, '\n');
+    if (!text) return false;
+    if (!text.includes('\n')) return view.pasteText(text, event);
+    const current = editorRefInternal.current;
+    if (!current) return false;
+    const lines = text.split('\n');
+    const marks = (view.state.storedMarks ?? view.state.selection.$from.marks()).map((m) => ({
+      type: m.type.name,
+      attrs: m.attrs,
+    }));
+    const blocks = lines.map((line) => ({
+      type: 'paragraph',
+      content: line
+        ? [{ type: 'text', text: line, ...(marks.length ? { marks } : {}) }]
+        : [],
+    }));
+    current.chain().focus().insertContent(blocks).run();
+    return true;
+  };
+
+  const handleEditorPaste = (view: EditorView, event: ClipboardEvent): boolean => {
+    const clipboard = event.clipboardData;
+    if (!clipboard) return false;
+    const forcePlain = pasteAsPlainRef.current;
     pasteAsPlainRef.current = false;
-    const text = event.clipboardData?.getData('text/plain') ?? '';
-    return view.pasteText(text, event);
+    if (!forcePlain) {
+      const html = clipboard.getData('text/html');
+      // 编辑器内部复制的 HTML 带 data-pm-slice，交给 ProseMirror 原生解析以保留结构
+      if (html && !html.includes('data-pm-slice')) {
+        const normalized = normalizePastedHtml(html);
+        const current = editorRefInternal.current;
+        if (normalized && current) {
+          current.chain().focus().insertContent(normalized).run();
+          return true;
+        }
+      }
+    }
+    const text = clipboard.getData('text/plain') ?? '';
+    return insertPlainText(view, event, text);
   };
 
   const editor = useEditor({
@@ -424,6 +496,8 @@ export function TiptapEditorPane({
         class: ANKE_CONTENT_CLASS,
         // 性能优化：>50k 字符时关闭 spellcheck，避免大文档输入时阻塞主线程
         spellcheck: String(editable && (content?.length ?? 0) <= 50000),
+        'aria-multiline': 'true',
+        'aria-label': '正文编辑区',
       },
       handleKeyDown: (_view, event) => handleEditorKeyDown(event),
       handlePaste: (view, event) => handleEditorPaste(view, event as ClipboardEvent),
@@ -436,6 +510,14 @@ export function TiptapEditorPane({
           composingRef.current = false;
           return false;
         },
+        // 仅允许带 draggable="true" 的原子块/折叠把手拖动；
+        // 普通正文选区不触发拖放移动，避免鼠标误拖把段落拆出多余空行
+        dragstart: (_view, event) => {
+          const target = event.target as HTMLElement | null;
+          if (target?.closest?.('[draggable="true"]')) return false;
+          event.preventDefault();
+          return true;
+        },
       },
     },
     onUpdate: ({ editor: current }) => {
@@ -443,6 +525,7 @@ export function TiptapEditorPane({
       // 回传会把旧节正文排进新节的防抖保存队列（切节覆盖 bug）。
       const owner = appliedSectionIdRef.current;
       if (owner !== sectionIdRef.current) return;
+      keepTypewriterCaretPosition(current);
       const el = current.view.dom;
       // 序列化出口清洗：剥除 PM 渲染层临时 DOM（separator 等）并补齐业务块属性，
       // 防止其随 innerHTML 存库后无限增殖（见 serialize.ts 模块注释）
@@ -459,6 +542,13 @@ export function TiptapEditorPane({
   });
 
   editorRefInternal.current = editor;
+
+  // 把当前实例暴露给搜索面板等外部组件（基于 ProseMirror 文档模型操作）
+  useEffect(() => {
+    if (!editor) return;
+    setActiveAnkeEditor(editor);
+    return () => setActiveAnkeEditor(null);
+  }, [editor]);
 
   // ------------------------------------------------------------
   // 撤销/重做可用性：订阅 transaction，仅在布尔值变化时重渲染
@@ -898,10 +988,10 @@ export function TiptapEditorPane({
         {/* 内容外壳：承载 padding / zoom；真正的 contenteditable 是内部的 .ProseMirror */}
         <EditorContent
           editor={editor}
-          className={ANKE_CONTENT_CLASS}
+          className={`${ANKE_CONTENT_CLASS}${firstLineIndent ? ' anke-first-line-indent' : ''}${ruledLines ? ' anke-ruled-lines' : ''}`}
           style={{
             minHeight: '100%',
-            padding: '4px 6px',
+            padding: typewriterMode ? '36vh 6px 55vh' : '4px 6px',
             outline: 'none',
             cursor: editable ? 'text' : 'default',
             zoom, // Ctrl+滚轮缩放（Chrome/Electron 原生支持）
@@ -915,7 +1005,10 @@ export function TiptapEditorPane({
             e.preventDefault();
             const sel = window.getSelection();
             const hasSelection = !!(sel && !sel.isCollapsed && sel.toString().trim());
-            setCtxMenu({ x: e.clientX, y: e.clientY, hasSelection });
+            const target = e.target as HTMLElement | null;
+            const inTable =
+              !!target?.closest?.('table') || !!editorRefInternal.current?.isActive('table');
+            setCtxMenu({ x: e.clientX, y: e.clientY, hasSelection, inTable });
           }}
           onDoubleClick={(e: React.MouseEvent<HTMLDivElement>) => {
             const target = e.target as HTMLElement | null;
@@ -934,7 +1027,7 @@ export function TiptapEditorPane({
           x={ctxMenu.x}
           y={ctxMenu.y}
           onClose={() => setCtxMenu(null)}
-          separatorsBefore={[3]}
+          separatorsBefore={ctxMenu.inTable ? [3, 4] : [3]}
           items={[
             {
               label: '复制',
@@ -1011,6 +1104,52 @@ export function TiptapEditorPane({
                 onSearchOpen?.();
               },
             },
+            ...(ctxMenu.inTable
+              ? ([
+                  {
+                    label: '在上方插入行',
+                    onClick: () => {
+                      editor?.chain().focus().addRowBefore().run();
+                      setCtxMenu(null);
+                    },
+                  },
+                  {
+                    label: '在下方插入行',
+                    onClick: () => {
+                      editor?.chain().focus().addRowAfter().run();
+                      setCtxMenu(null);
+                    },
+                  },
+                  {
+                    label: '在左侧插入列',
+                    onClick: () => {
+                      editor?.chain().focus().addColumnBefore().run();
+                      setCtxMenu(null);
+                    },
+                  },
+                  {
+                    label: '在右侧插入列',
+                    onClick: () => {
+                      editor?.chain().focus().addColumnAfter().run();
+                      setCtxMenu(null);
+                    },
+                  },
+                  {
+                    label: '删除当前行',
+                    onClick: () => {
+                      editor?.chain().focus().deleteRow().run();
+                      setCtxMenu(null);
+                    },
+                  },
+                  {
+                    label: '删除当前列',
+                    onClick: () => {
+                      editor?.chain().focus().deleteColumn().run();
+                      setCtxMenu(null);
+                    },
+                  },
+                ] as ContextMenuItemConfig[])
+              : []),
           ] as ContextMenuItemConfig[]}
         />
       )}

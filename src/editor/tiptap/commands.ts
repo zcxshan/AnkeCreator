@@ -62,13 +62,13 @@ function findDiceCardPos(editor: Editor, blockId: string): number | null {
   return found
 }
 
-/** 按 NGA 预设推导 data-width / data-height（与 imageBlock.ts 口径一致） */
+/** 按 NGA 预设推导 data-width / data-height（各尺寸均为等比例缩放，高度由宽度自动推导，不写死） */
 function sizeAttrs(size: string): { size: string; width: string | null; height: string | null } {
   const info = NGA_IMAGE_SIZES.find((s) => s.value === size) ?? NGA_IMAGE_SIZES[0]
   return {
     size: info.value,
     width: info.width ? String(info.width) : null,
-    height: info.height ? String(info.height) : null,
+    height: null,
   }
 }
 

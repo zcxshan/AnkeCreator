@@ -146,6 +146,13 @@ function createWindow() {
   win.on('unmaximize', () => {
     win?.webContents.send('window:maximize-state', false)
   })
+  // 同步窗口全屏状态到 renderer（专注模式左上角全屏按钮图标随状态切换）
+  win.on('enter-full-screen', () => {
+    win?.webContents.send('window:fullscreen-state', true)
+  })
+  win.on('leave-full-screen', () => {
+    win?.webContents.send('window:fullscreen-state', false)
+  })
 
   // 关闭前落盘握手：阻止立即关闭，通知渲染层 flush，收到确认后再 destroy
   win.on('close', (event) => {

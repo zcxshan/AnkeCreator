@@ -986,7 +986,7 @@ export function ImageLibraryPanel() {
             onClick={toggleNgaBar}
             aria-expanded={!ngaBarCollapsed}
             title={ngaBarCollapsed ? '展开 NGA 图床' : '折叠 NGA 图床'}
-            className="inline-flex items-center gap-1 text-[12.5px] font-bold shrink-0"
+            className="inline-flex items-center gap-1 text-[12.5px] font-bold shrink-0 py-1 -my-1"
             style={{ fontFamily: 'var(--an-font-display)', color: 'var(--an-ink)' }}
           >
             <Icon name="upload" size={13} /> NGA 图床
@@ -1006,7 +1006,7 @@ export function ImageLibraryPanel() {
           <button
             type="button"
             onClick={toggleNgaBar}
-            className="text-[11px] px-2 py-0.5 rounded-full shrink-0 text-[var(--an-ink)]"
+            className="text-[11px] px-2.5 min-h-[28px] inline-flex items-center rounded-full shrink-0 text-[var(--an-ink)] active:scale-95"
             style={{ background: 'var(--an-card)', border: '1.5px solid var(--an-ink)' }}
           >
             {ngaBarCollapsed ? '展开' : '收起'}
@@ -1017,7 +1017,7 @@ export function ImageLibraryPanel() {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1.5 mt-1.5 border-t border-t-[color:var(--an-ink-faint)]">
             <button
               onClick={openNgaThreadEditor}
-              className="px-2 py-0.5 rounded-full text-[11px] text-[var(--an-ink)]"
+              className="px-2.5 min-h-[28px] inline-flex items-center rounded-full text-[11px] text-[var(--an-ink)] active:scale-95"
               style={{ background: 'var(--an-card)', border: '1.5px solid var(--an-ink)' }}
               title="查看或更换作为 NGA 图床的帖子链接"
             >
@@ -1028,7 +1028,7 @@ export function ImageLibraryPanel() {
               <select
                 value={ngaWatermark ? '1' : '0'}
                 onChange={(e) => setNgaWatermark(e.target.value === '1')}
-                className="text-[11px] px-1.5 h-6 rounded-full outline-none"
+                className="text-[11px] px-1.5 h-7 rounded-full outline-none"
                 style={{ background: 'var(--an-card)', border: '1.5px solid var(--an-ink)' }}
                 title="默认无水印；NGA 最终仍会遵循账号的上传设置"
               >
@@ -1041,7 +1041,7 @@ export function ImageLibraryPanel() {
               <select
                 value={ngaConvertWebp ? '1' : '0'}
                 onChange={(e) => setNgaConvertWebp(e.target.value === '1')}
-                className="text-[11px] px-1.5 h-6 rounded-full outline-none"
+                className="text-[11px] px-1.5 h-7 rounded-full outline-none"
                 style={{ background: 'var(--an-card)', border: '1.5px solid var(--an-ink)' }}
                 title="默认转 webp，可显著减小上传体积"
               >
@@ -1068,7 +1068,7 @@ export function ImageLibraryPanel() {
                 onBlur={(e) => {
                   setNgaUploadIntervalSec(clampNgaUploadIntervalSec(e.target.value));
                 }}
-                className="text-[11px] px-1 h-6 rounded-full outline-none text-center"
+                className="text-[11px] px-1 h-7 rounded-full outline-none text-center"
                 style={{
                   width: 46,
                   background: 'var(--an-card)',
@@ -1081,7 +1081,7 @@ export function ImageLibraryPanel() {
             <button
               onClick={handleNgaUpload}
               disabled={ngaUploading || selectedLocalItems.length === 0}
-              className="px-2.5 h-6 rounded-full text-[11px] font-semibold disabled:opacity-50 shrink-0 inline-flex items-center gap-1"
+              className="px-2.5 h-7 rounded-full text-[11px] font-semibold disabled:opacity-50 shrink-0 inline-flex items-center gap-1 active:scale-95"
               style={{ background: 'var(--an-pink)', color: '#3a2340', border: '1.5px solid var(--an-ink)' }}
               title={
                 selectedLocalItems.length === 0
@@ -1118,7 +1118,7 @@ export function ImageLibraryPanel() {
             {idx > 0 && <span className="mx-1">/</span>}
             <button
               onClick={() => handleNavigateTo(idx)}
-              className="hover:underline"
+              className="hover:underline px-1.5 py-1 -my-1 rounded-md hover:bg-[var(--bg-hover)]"
               style={{ color: idx === breadcrumb.length - 1 ? 'var(--an-ink)' : 'var(--an-ink-soft)' }}
             >
               {b.name}
@@ -1143,35 +1143,35 @@ export function ImageLibraryPanel() {
           <span className="flex-1" />
           <button
             onClick={toggleSelectAll}
-            className="px-2.5 py-0.5 rounded-full"
+            className="px-3 py-1.5 rounded-full active:scale-95"
             style={{ background: 'var(--an-card)', border: '2px solid var(--an-ink)' }}
           >
             {allFilteredSelected ? '取消全选' : '全选'}
           </button>
           <button
             onClick={handleBatchCopy}
-            className="px-2.5 py-0.5 rounded-full"
+            className="px-3 py-1.5 rounded-full active:scale-95"
             style={{ background: 'var(--an-card)', border: '2px solid var(--an-ink)' }}
           >
             复制 URL
           </button>
           <button
             onClick={openBatchMove}
-            className="px-2.5 py-0.5 rounded-full"
+            className="px-3 py-1.5 rounded-full active:scale-95"
             style={{ background: 'var(--an-card)', border: '2px solid var(--an-ink)' }}
           >
             移动到…
           </button>
           <button
             onClick={() => setBatchDeleteOpen(true)}
-            className="px-2.5 py-0.5 rounded-full"
+            className="px-3 py-1.5 rounded-full active:scale-95"
             style={{ background: 'var(--an-pink-soft)', border: '2px solid var(--an-ink)' }}
           >
             批量删除
           </button>
           <button
             onClick={() => setSelectedIds([])}
-            className="px-2.5 py-0.5 rounded-full text-[var(--an-ink-soft)]"
+            className="px-3 py-1.5 rounded-full text-[var(--an-ink-soft)] active:scale-95"
             style={{ background: 'transparent', border: '2px solid var(--an-ink-faint)' }}
           >
             清空选择
@@ -1265,13 +1265,13 @@ export function ImageLibraryPanel() {
                       <div className="absolute top-1 right-1 flex gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
                         <button aria-label="编辑"
                           onClick={(e) => { e.stopPropagation(); setRenameTarget(f); setRenameText(f.name); }}
-                          className="px-1.5 py-1 text-xs rounded-[7px] text-[var(--an-ink)]" style={{ background: 'var(--an-card)', border: '2px solid var(--an-ink)' }}
+                          className="w-8 h-8 inline-flex items-center justify-center text-xs rounded-[7px] text-[var(--an-ink)] active:scale-90" style={{ background: 'var(--an-card)', border: '2px solid var(--an-ink)' }}
                         >
                           <Icon name="pen" size={14} />
                         </button>
                         <button aria-label="删除"
                           onClick={(e) => { e.stopPropagation(); setDeleteTarget({ type: 'folder', id: f.id, name: f.name }); }}
-                          className="px-1.5 py-1 text-xs rounded-[7px] text-[var(--an-pink)]" style={{ background: 'var(--an-card)', border: '2px solid var(--an-ink)' }}
+                          className="w-8 h-8 inline-flex items-center justify-center text-xs rounded-[7px] text-[var(--an-pink)] active:scale-90" style={{ background: 'var(--an-card)', border: '2px solid var(--an-ink)' }}
                         >
                           <Icon name="trash" size={14} />
                         </button>
@@ -1291,7 +1291,7 @@ export function ImageLibraryPanel() {
                   </h3>
                   <button
                     onClick={toggleSelectAll}
-                    className="text-[11px] px-2 py-0.5 rounded-full"
+                    className="text-[11px] px-2.5 min-h-[28px] inline-flex items-center rounded-full active:scale-95"
                     style={{ background: 'var(--an-card)', border: '2px solid var(--an-ink)' }}
                   >
                     {allFilteredSelected ? '取消全选' : '全选'}
@@ -1377,7 +1377,7 @@ export function ImageLibraryPanel() {
                         </span>
                         {/* 勾选：支持多选与批量操作 */}
                         <label
-                          className="absolute bottom-1 left-1 inline-flex items-center justify-center w-5 h-5 rounded-[6px] cursor-pointer"
+                          className="absolute bottom-1 left-1 inline-flex items-center justify-center w-6 h-6 rounded-[6px] cursor-pointer"
                           style={{ background: 'var(--an-card)', border: '2px solid var(--an-ink)' }}
                           onClick={(e) => e.stopPropagation()}
                           title="勾选后可批量操作"
@@ -1386,7 +1386,7 @@ export function ImageLibraryPanel() {
                             type="checkbox"
                             checked={selected}
                             onChange={() => toggleSelect(item.id)}
-                            className="w-3.5 h-3.5 cursor-pointer"
+                            className="w-4 h-4 cursor-pointer"
                             style={{ accentColor: 'var(--an-pink)' }}
                           />
                         </label>
@@ -1405,7 +1405,7 @@ export function ImageLibraryPanel() {
                             handleItemDragStart(e, item.id);
                           }}
                           onDragEnd={handleItemDragEnd}
-                          className="px-1 py-0.5 rounded-[6px] cursor-grab text-[var(--an-ink-soft)] select-none"
+                          className="px-1.5 py-1 min-w-[24px] min-h-[24px] inline-flex items-center justify-center rounded-[6px] cursor-grab text-[var(--an-ink-soft)] select-none"
                           style={{ background: 'var(--an-card)', border: '2px solid var(--an-ink)' }}
                           title="按住拖动可排序或移动到文件夹"
                         >
@@ -1413,14 +1413,14 @@ export function ImageLibraryPanel() {
                         </span>
                         <button aria-label="编辑"
                           onClick={(e) => { e.stopPropagation(); openEditItem(item); }}
-                          className="px-1 py-0.5 rounded-[6px] text-[var(--an-ink)]" style={{ background: 'var(--an-card)', border: '2px solid var(--an-ink)' }}
+                          className="w-7 h-7 inline-flex items-center justify-center rounded-[6px] text-[var(--an-ink)] active:scale-90" style={{ background: 'var(--an-card)', border: '2px solid var(--an-ink)' }}
                           title="编辑名称与 URL"
                         >
                           <Icon name="pen" size={12} />
                         </button>
                         <button aria-label="删除"
                           onClick={(e) => { e.stopPropagation(); setDeleteTarget({ type: 'item', id: item.id, name: item.filename }); }}
-                          className="px-1 py-0.5 rounded-[6px] text-[var(--an-pink)]" style={{ background: 'var(--an-card)', border: '2px solid var(--an-ink)' }}
+                          className="w-7 h-7 inline-flex items-center justify-center rounded-[6px] text-[var(--an-pink)] active:scale-90" style={{ background: 'var(--an-card)', border: '2px solid var(--an-ink)' }}
                           title="删除"
                         >
                           <Icon name="trash" size={12} />
@@ -1712,7 +1712,7 @@ export function ImageLibraryPanel() {
                     <span className="font-mono text-[var(--an-ink-soft)] truncate flex-1" title={r.url}>{r.url}</span>
                     <button
                       onClick={() => handleCopyUrl(r.url!)}
-                      className="px-1.5 py-0.5 rounded-full shrink-0"
+                      className="px-2.5 min-h-[28px] inline-flex items-center rounded-full shrink-0 active:scale-95"
                       style={{ background: 'var(--an-card)', border: '1.5px solid var(--an-ink)' }}
                     >
                       复制

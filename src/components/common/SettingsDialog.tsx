@@ -35,6 +35,12 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
   const diceSoundName = useSettingStore((s) => s.diceSoundName);
   const setDiceSoundName = useSettingStore((s) => s.setDiceSoundName);
   const availableDiceSounds = useSettingStore((s) => s.availableDiceSounds);
+  const typewriterMode = useSettingStore((s) => s.typewriterMode);
+  const setTypewriterMode = useSettingStore((s) => s.setTypewriterMode);
+  const firstLineIndent = useSettingStore((s) => s.firstLineIndent);
+  const setFirstLineIndent = useSettingStore((s) => s.setFirstLineIndent);
+  const ruledLines = useSettingStore((s) => s.ruledLines);
+  const setRuledLines = useSettingStore((s) => s.setRuledLines);
   const showToast = useToastStore((s) => s.showToast);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [cookieDraft, setCookieDraft] = useState('');
@@ -465,6 +471,51 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
           </div>
         </Section>
 
+        {/* 分组：写作模式（参考 FlowWrite 的专注写作体验） */}
+        <Section title="写作模式">
+          <div className="space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[13px] text-[var(--text-primary)]">打字机模式</div>
+                <div className="text-[12px] text-[var(--text-secondary)] leading-normal">
+                  输入时自动把当前行保持在编辑区中间偏上位置，方便长时间连续写作。
+                </div>
+              </div>
+              <ToggleSwitch
+                label={<span className="sr-only">打字机模式</span>}
+                checked={typewriterMode}
+                onChange={setTypewriterMode}
+              />
+            </div>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[13px] text-[var(--text-primary)]">首行缩进</div>
+                <div className="text-[12px] text-[var(--text-secondary)] leading-normal">
+                  正文段落首行自动缩进两字；仅影响编辑区显示，不修改正文内容。
+                </div>
+              </div>
+              <ToggleSwitch
+                label={<span className="sr-only">首行缩进</span>}
+                checked={firstLineIndent}
+                onChange={setFirstLineIndent}
+              />
+            </div>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[13px] text-[var(--text-primary)]">稿纸横线</div>
+                <div className="text-[12px] text-[var(--text-secondary)] leading-normal">
+                  在正文段落下方显示淡色横线；仅影响编辑区显示，不会导出到图片或 NGA。
+                </div>
+              </div>
+              <ToggleSwitch
+                label={<span className="sr-only">稿纸横线</span>}
+                checked={ruledLines}
+                onChange={setRuledLines}
+              />
+            </div>
+          </div>
+        </Section>
+
         {/* 分组：NGA url 规则（匹配规则 × 前缀 多对多 + 失效回退） */}
         <Section title="NGA 的 url 规则">
           <div className="px-1.5 pt-1">
@@ -514,7 +565,7 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
                       type="button"
                       title="删除规则"
                       onClick={() => setPatternsDraft((prev) => prev.filter((_, i) => i !== idx))}
-                      className="w-6 h-6 rounded-full text-[12px] leading-none text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--bg-hover)]"
+                      className="w-7 h-7 inline-flex items-center justify-center rounded-full text-[13px] leading-none text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--bg-hover)] active:scale-90"
                     >
                       ✕
                     </button>
@@ -561,7 +612,7 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
                       type="button"
                       title="删除前缀"
                       onClick={() => setPrefixesDraft((prev) => prev.filter((_, i) => i !== idx))}
-                      className="w-6 h-6 rounded-full text-[12px] leading-none text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--bg-hover)]"
+                      className="w-7 h-7 inline-flex items-center justify-center rounded-full text-[13px] leading-none text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--bg-hover)] active:scale-90"
                     >
                       ✕
                     </button>
@@ -882,10 +933,12 @@ function ToggleSwitch({ checked, onChange, label }: {
   label: React.ReactNode;
 }) {
   return (
-    <label className="flex items-center gap-2 cursor-pointer">
+    <label
+      onClick={() => onChange(!checked)}
+      className="flex items-center gap-2 cursor-pointer min-h-[28px] py-0.5 select-none"
+    >
       <span className="text-[13px] text-[var(--text-primary)]">{label}</span>
       <div
-        onClick={() => onChange(!checked)}
         className={`w-9 h-5 rounded-[var(--radius-toolbar)] relative transition-colors ${checked ? 'bg-[var(--accent)]' : 'bg-[var(--bg-hover)]'}`}
       >
         <div

@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { Minimize2, Maximize2 } from 'lucide-react';
 import { useStoryStore } from '../../store/storyStore';
 import { useEditorStore } from '../../store/editorStore';
 import { flushDebouncedSave } from '../../store/editorStore';
@@ -187,6 +188,16 @@ function ResizeHandle({ onResize, side }: { onResize: (delta: number) => void; s
       onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--border-color)'; e.currentTarget.style.opacity = ''; }}
     />
   );
+}
+
+/** 专注计时器展示格式：不足 1 小时为 mm:ss，超过 1 小时为 hh:mm:ss */
+function formatFocusDuration(totalSec: number): string {
+  const sec = Math.max(0, Math.floor(totalSec));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
 export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
@@ -460,6 +471,115 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
       ? window.visualViewport.height
       : typeof window !== 'undefined' ? window.innerHeight : 800
   );
+  // 专注模式计时器：每次进入从 0 开始，仅展示不影响编辑
+  const [focusElapsedSec, setFocusElapsedSec] = useState(0);
+  useEffect(() => {
+    if (!focusMode) {
+      setFocusElapsedSec(0);
+      return;
+    }
+    setFocusElapsedSec(0);
+    const startedAt = Date.now();
+    const timerId = window.setInterval(() => {
+      setFocusElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timerId);
+  }, [focusMode]);
+
+  // 专注模式全屏状态（左上角按钮按是否全屏显示不同图标）
+  const [isFocusFullscreen, setIsFocusFullscreen] = useState(false);
+  const focusFullscreenRef = useRef(false);
+  focusFullscreenRef.current = isFocusFullscreen;
+
+  useEffect(() => {
+    if (!focusMode) return;
+    let cancelled = false;
+    const api = window.electronAPI as unknown as {
+      isFullScreen?: () => Promise<boolean>;
+      onFullScreenStateChange?: (cb: (isFull: boolean) => void) => () => void;
+      toggleFullScreen?: () => void;
+    };
+    const syncFromDocument = () => {
+      // 没有 Electron 全屏桥接时（Web / Android），用 Fullscreen API 状态兜底
+      if (!api?.onFullScreenStateChange) {
+        setIsFocusFullscreen(!!document.fullscreenElement);
+      }
+    };
+    api
+      ?.isFullScreen?.()
+      .then((v) => {
+        if (!cancelled) setIsFocusFullscreen(!!v);
+      })
+      .catch(() => {});
+    const unsubscribe = api?.onFullScreenStateChange?.((v) => {
+      if (!cancelled) setIsFocusFullscreen(!!v);
+    });
+    document.addEventListener('fullscreenchange', syncFromDocument);
+    // 兜底：部分平台全屏切换不一定派发事件，窗口尺寸变化后回查真实全屏状态
+    let resizeTimer: number | undefined;
+    const onWindowResize = () => {
+      if (!api?.isFullScreen) return;
+      if (resizeTimer) window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        api
+          .isFullScreen?.()
+          .then((v) => {
+            if (!cancelled) setIsFocusFullscreen(!!v);
+          })
+          .catch(() => {});
+      }, 120);
+    };
+    window.addEventListener('resize', onWindowResize);
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+      if (resizeTimer) window.clearTimeout(resizeTimer);
+      window.removeEventListener('resize', onWindowResize);
+      document.removeEventListener('fullscreenchange', syncFromDocument);
+      // 退出专注模式时，如果当前处于全屏则一并退出全屏
+      if (focusFullscreenRef.current) {
+        if (api?.toggleFullScreen) {
+          api.toggleFullScreen();
+        } else if (document.fullscreenElement) {
+          void document.exitFullscreen().catch(() => {});
+        }
+      }
+      setIsFocusFullscreen(false);
+    };
+  }, [focusMode]);
+
+  const toggleFocusFullscreen = async () => {
+    const api = window.electronAPI as unknown as {
+      toggleFullScreen?: () => void;
+      isFullScreen?: () => Promise<boolean>;
+    };
+    if (api?.toggleFullScreen) {
+      // 立即切换图标，随后回查主进程真实全屏状态兜底
+      const next = !focusFullscreenRef.current;
+      setIsFocusFullscreen(next);
+      api.toggleFullScreen();
+      const sync = () => {
+        api
+          .isFullScreen?.()
+          .then((v) => setIsFocusFullscreen(!!v))
+          .catch(() => {});
+      };
+      window.setTimeout(sync, 120);
+      window.setTimeout(sync, 420);
+      return;
+    }
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+        setIsFocusFullscreen(false);
+      } else if (document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+        setIsFocusFullscreen(!!document.fullscreenElement);
+      }
+    } catch {
+      // 平台不支持 Fullscreen API 时忽略
+    }
+  };
   useEffect(() => {
     const onResize = () => setIsMobile(isCapacitor || window.innerWidth < 768);
     window.addEventListener('resize', onResize);
@@ -557,6 +677,16 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
     window.addEventListener('anke:android-back', onAndroidBack);
     return () => window.removeEventListener('anke:android-back', onAndroidBack);
   }, [isMobile, leftDrawerOpen, mobilePanelOpen, focusMode]);
+
+  // 专注模式：桌面端按 Esc 退出
+  useEffect(() => {
+    if (!focusMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFocusMode(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [focusMode]);
 
   // 同步对话框状态（支持双向：目录→大纲、大纲→目录）
   // 目录 ↔ 大纲同步（状态与差异应用见 hooks/useStructureSync）
@@ -758,8 +888,10 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
   }, []);
 
   const handleOpenSearchPanel = useCallback(() => {
-    // 搜索面板在属性 tab 内常驻显示：保证切到属性 tab
+    // 搜索面板在属性 tab 内常驻显示：保证切到属性 tab，并展开右侧栏与搜索区块
     setRightPanelTab('properties');
+    setRightSidebarCollapsed(false);
+    window.dispatchEvent(new CustomEvent('anke-open-search'));
   }, []);
 
   const handleJumpToDice = useCallback(
@@ -1196,6 +1328,17 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
           <Icon name="back" size={14} />
         </button>
 
+        {section && (
+          <button
+            onClick={() => setFocusMode(true)}
+            className="an-btn an-btn--sm an-btn--ghost shrink-0"
+            title="专注模式（隐藏目录与侧栏）"
+          >
+            <Icon name="target" size={14} />
+            <span className="hidden lg:inline">专注</span>
+          </button>
+        )}
+
         {onOpenReader && (
           <button
             onClick={onOpenReader}
@@ -1233,7 +1376,7 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
                   setIsEditingTitle(true);
                 }
               }}
-              className="ed-topbar__title text-[var(--an-ink)] hover:bg-[var(--an-pink-soft)] text-left text-sm font-semibold px-2 py-1 rounded-[var(--an-radius-sm)] transition-colors truncate block w-full"
+              className="ed-topbar__title text-[var(--an-ink)] hover:bg-[var(--an-pink-soft)] text-left text-sm font-semibold px-2 py-1 min-w-[32px] min-h-[32px] rounded-[var(--an-radius-sm)] transition-colors truncate block w-full active:scale-95"
               title="点击重命名作品"
             >
               {story?.title || '未命名作品'}
@@ -1394,7 +1537,7 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
               onClick={() => setLeftSidebarCollapsed(false)}
               title="展开目录面板"
               aria-label="展开目录面板"
-              className="bg-[var(--bg-card)] border-[color:var(--border-color)] text-[var(--text-secondary)] cursor-pointer shrink-0 flex items-center justify-center w-6 border-r transition-colors hover:text-[var(--accent)]"
+              className="bg-[var(--bg-card)] border-[color:var(--border-color)] text-[var(--text-secondary)] cursor-pointer shrink-0 flex items-center justify-center w-8 border-r transition-colors hover:text-[var(--accent)] active:scale-95"
             >
               <Icon name="chevronRight" size={14} />
             </button>
@@ -1653,7 +1796,7 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
             <button
               onClick={() => setRightSidebarCollapsed(false)}
               title="展开右侧面板"
-              className="bg-[var(--bg-card)] border-[color:var(--border-color)] text-[var(--text-secondary)] cursor-pointer shrink-0 flex items-center justify-center w-6 border-l"
+              className="bg-[var(--bg-card)] border-[color:var(--border-color)] text-[var(--text-secondary)] cursor-pointer shrink-0 flex items-center justify-center w-8 border-l active:scale-95"
               onMouseEnter={(e) => {
                 e.currentTarget.style.background = 'var(--bg-hover)';
                 e.currentTarget.style.color = 'var(--accent)';
@@ -1918,7 +2061,9 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
             // 键盘弹出时 fixed 浮层不随根容器收缩，需要自行减去键盘高度
             height: keyboardOpen
               ? 'calc(100dvh - var(--keyboard-height, 0px))'
-              : focusModeViewportHeight,
+              : isMobile
+                ? focusModeViewportHeight
+                : '100dvh',
             background: 'var(--bg-page)',
           }}
         >
@@ -1926,21 +2071,31 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
             className="bg-[var(--bg-card)] border-b border-b-[color:var(--border-color)] shrink-0 flex items-center gap-2 px-3 py-2"
           >
             <button
-              onClick={() => setFocusMode(false)}
-              className="text-[var(--text-secondary)] shrink-0 w-8 h-8 flex items-center justify-center rounded-lg"
-              title="退出全屏"
+              onClick={() => void toggleFocusFullscreen()}
+              className="text-[var(--an-ink-soft)] shrink-0 w-8 h-8 flex items-center justify-center rounded-[10px] transition-all duration-150 hover:bg-[var(--an-pink-soft)] hover:text-[var(--an-ink)] active:scale-90 active:bg-[var(--an-pink)] active:text-[#fff]"
+              title={isFocusFullscreen ? '退出全屏' : '进入全屏'}
+              aria-label={isFocusFullscreen ? '退出全屏' : '进入全屏'}
             >
-              ←
+              {isFocusFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
             </button>
             <div className="flex-1 min-w-0">
               <div className="text-[var(--text-primary)] text-sm font-semibold truncate">
                 {activeVolume?.title || '未命名卷'} - {activeChapter.title} - {section.title}
               </div>
             </div>
-            <button aria-label="退出全屏"
+            <span
+              className="shrink-0 inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-[16px] font-bold tabular-nums select-none pointer-events-none"
+              style={{ color: '#e5484d' }}
+              title="本次专注计时（每次进入专注模式从 0 开始）"
+              aria-label={`本次专注时长 ${formatFocusDuration(focusElapsedSec)}`}
+            >
+              <Icon name="clock" size={18} />
+              {formatFocusDuration(focusElapsedSec)}
+            </span>
+            <button aria-label="退出专注模式"
               onClick={() => setFocusMode(false)}
-              className="text-[var(--text-secondary)] shrink-0 w-8 h-8 flex items-center justify-center rounded-lg"
-              title="退出全屏"
+              className="text-[var(--an-ink-soft)] shrink-0 w-8 h-8 flex items-center justify-center rounded-[10px] transition-all duration-150 hover:bg-[var(--an-pink-soft)] hover:text-[var(--an-ink)] active:scale-90 active:bg-[var(--an-pink)] active:text-[#fff]"
+              title="退出专注模式"
             >
               <Icon name="x" size={14} />
             </button>

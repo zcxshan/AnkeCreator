@@ -86,6 +86,10 @@ up.txt
 i*.txt
 *.md.tmp
 
+# 临时分享产物与本地宣传素材 — 不纳入版本库
+.trae-html-share-packages/
+promo/
+
 # Electron 打包产物（兜底规则）
 electron/dist/
 *.exe

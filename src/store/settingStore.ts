@@ -14,6 +14,7 @@ import {
   type NgaUrlPattern,
   type NgaUrlPrefixItem,
 } from '../utils/ngaUrl'
+import { normalizeAttributeSValue } from '../utils/attributeGrades'
 
 export type ImageStoreMode = 'remote' | 'local'
 
@@ -83,6 +84,18 @@ interface SettingState {
   /** 可用音效列表（Electron 启动时扫描填充） */
   availableDiceSounds: string[]
   setAvailableDiceSounds: (v: string[]) => void
+  /** 写作模式：打字机模式（输入时把当前行保持在编辑区中间偏上） */
+  typewriterMode: boolean
+  setTypewriterMode: (v: boolean) => void
+  /** 写作模式：正文首行缩进（仅显示效果，不修改正文内容） */
+  firstLineIndent: boolean
+  setFirstLineIndent: (v: boolean) => void
+  /** 写作模式：稿纸横线（仅显示效果） */
+  ruledLines: boolean
+  setRuledLines: (v: boolean) => void
+  /** 人物属性雷达图：S 级对应的属性数值（用户自定义，默认 100） */
+  attributeSValue: number
+  setAttributeSValue: (v: number) => void
 }
 
 export const useSettingStore = create<SettingState>()(
@@ -128,6 +141,14 @@ export const useSettingStore = create<SettingState>()(
       setDiceSoundName: (v) => set({ diceSoundName: v }),
       availableDiceSounds: ['dice-roll.mp3'],
       setAvailableDiceSounds: (v) => set({ availableDiceSounds: v }),
+      typewriterMode: false,
+      setTypewriterMode: (v) => set({ typewriterMode: v }),
+      firstLineIndent: false,
+      setFirstLineIndent: (v) => set({ firstLineIndent: v }),
+      ruledLines: false,
+      setRuledLines: (v) => set({ ruledLines: v }),
+      attributeSValue: 100,
+      setAttributeSValue: (v) => set({ attributeSValue: normalizeAttributeSValue(v) }),
     }),
     {
       name: 'anke-creator-settings',
@@ -150,6 +171,10 @@ export const useSettingStore = create<SettingState>()(
         ngaUploadIntervalSec: state.ngaUploadIntervalSec,
         soundEnabled: state.soundEnabled,
         diceSoundName: state.diceSoundName,
+        typewriterMode: state.typewriterMode,
+        firstLineIndent: state.firstLineIndent,
+        ruledLines: state.ruledLines,
+        attributeSValue: state.attributeSValue,
       }),
       /**
        * 合并持久化数据时做结构校验：老版本 / 被手工改坏的 localStorage
@@ -184,6 +209,12 @@ export const useSettingStore = create<SettingState>()(
           ngaUploadWatermark: saved.ngaUploadWatermark === true,
           ngaUploadIntervalSec: clampNgaUploadIntervalSec(
             saved.ngaUploadIntervalSec ?? current.ngaUploadIntervalSec,
+          ),
+          typewriterMode: saved.typewriterMode === true,
+          firstLineIndent: saved.firstLineIndent === true,
+          ruledLines: saved.ruledLines === true,
+          attributeSValue: normalizeAttributeSValue(
+            saved.attributeSValue ?? current.attributeSValue,
           ),
         }
       },

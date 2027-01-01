@@ -46,7 +46,15 @@ import {
   writeStoryDirectoryAt,
   type DirectoryPayload,
 } from './data-core/storyStore';
-import { readStoryManifest, readSectionFromManifest } from './data-core/manifest';
+import {
+  readStoryManifest,
+  readSectionFromManifest,
+  readEntityFromManifest,
+  writeStoryManifest,
+  type StoryEntityName,
+  type StoryManifest,
+} from './data-core/manifest';
+import { writeJsonAtomic } from './data-core/atomicJson';
 import {
   getStoryDir,
   getLegacyBundlePath,
@@ -637,6 +645,19 @@ function readStoryFile(storyId: string): StoryBundle | null {
   );
 }
 
+/**
+ * 读取作品元数据（不含节正文）。用于实体索引/统计等只需要 id/字数缓存的场景，
+ * 避免启动或兜底扫描时把整部作品所有节的正文都从磁盘读出并解析。
+ */
+function readStoryMetadata(storyId: string): StoryBundle | null {
+  if (resolveStorageLayout(getDataDir()) === 'perStory') {
+    const dir = getStoryDir(getDataDir(), storyId);
+    const payload = readStoryDirectoryAt(dir);
+    return payload ? directoryToBundle(payload) : null;
+  }
+  return readStoryFile(storyId);
+}
+
 /** 写入 per-story 文件（带 .bak 备份） */
 function writeStoryFile(storyId: string, bundle: StoryBundle): void {
   bundle.exportedAt = nowISO();
@@ -710,7 +731,7 @@ function buildEntityIndex(): void {
   entityStoryIndex = new Map();
   storyIndexKeys.clear();
   for (const sid of listStoryIds()) {
-    const bundle = readStoryFile(sid);
+    const bundle = readStoryMetadata(sid);
     if (bundle) refreshStoryIndex(sid, bundle);
   }
 }
@@ -2288,6 +2309,136 @@ export function getSectionBBCode(id: string): string | null {
   return sec ? (sec.bbcode ?? null) : null;
 }
 
+const PER_STORY_ENTITY_FILES: Record<StoryEntityName, string> = {
+  story: 'story.json',
+  volumes: 'volumes.json',
+  chapters: 'chapters.json',
+  world: 'world.json',
+  characters: 'characters.json',
+  dice: 'dice.json',
+};
+
+function writePerStoryEntity<T>(
+  dir: string,
+  manifest: StoryManifest,
+  name: StoryEntityName,
+  data: T,
+): void {
+  const fileName = PER_STORY_ENTITY_FILES[name];
+  const prev = manifest.files[name];
+  const generation = (prev?.generation ?? 0) + 1;
+  writeJsonAtomic(path.join(dir, fileName), data, generation);
+  manifest.files[name] = {
+    path: fileName,
+    generation,
+    count: Array.isArray(data) ? data.length : undefined,
+  };
+}
+
+/**
+ * perStory 布局下保存单节正文的快路径。
+ *
+ * 旧实现每次自动保存都会 readStoryFile 读取整部作品所有节正文，再 writeStoryFile
+ * 对每个节做 JSON 序列化比较 —— 作品越大保存越慢，输入体验卡顿。
+ * 这里只读写：目标节文件 + 章节/卷/作品元数据 + manifest，复杂度与作品总节数无关。
+ * 任何结构不符合预期时返回 false，调用方回退到通用路径。
+ */
+function setSectionContentPerStoryFast(
+  storyId: string,
+  id: string,
+  content: string | null,
+  bbcode: string | null | undefined,
+): boolean {
+  const dir = getStoryDir(getDataDir(), storyId);
+  const manifest = readStoryManifest(dir);
+  if (!manifest) return false;
+  const chaptersPayload = readEntityFromManifest<{
+    list: ChapterRow[];
+    sections: SectionRow[];
+  }>(dir, manifest, 'chapters');
+  const volumes = readEntityFromManifest<VolumeRow[]>(dir, manifest, 'volumes');
+  const story = readEntityFromManifest<StoryRow & { stats?: StoryBundle['stats'] }>(
+    dir,
+    manifest,
+    'story',
+  );
+  if (!chaptersPayload || !Array.isArray(chaptersPayload.sections) || !volumes || !story) {
+    return false;
+  }
+  const idx = chaptersPayload.sections.findIndex((s) => s.id === id);
+  if (idx < 0) return false;
+
+  const prevMeta = chaptersPayload.sections[idx];
+  const oldWc = prevMeta.word_count || 0;
+  const wc = countWordsInHtml(content);
+  const now = nowISO();
+  let nextBbcode: string | null;
+  if (bbcode === undefined) {
+    const existing = readSectionFromManifest<{ bbcode?: string | null }>(dir, manifest, id);
+    nextBbcode = existing?.bbcode ?? prevMeta.bbcode ?? null;
+  } else {
+    nextBbcode = bbcode ?? null;
+  }
+
+  // 1) 先写目标节正文文件（原子替换 + .bak）
+  const relative = `sections/${id}.json`;
+  const prevSectionEntry = manifest.sections[id];
+  const sectionGeneration = (prevSectionEntry?.generation ?? 0) + 1;
+  writeJsonAtomic(
+    path.join(dir, relative),
+    {
+      id,
+      content: content ?? null,
+      bbcode: nextBbcode,
+      word_count: wc,
+      updated_at: now,
+    },
+    sectionGeneration,
+  );
+  manifest.sections[id] = { path: relative, generation: sectionGeneration };
+
+  // 2) 更新章节/卷/作品元数据（仅元数据文件，体积小）
+  chaptersPayload.sections[idx] = { ...prevMeta, word_count: wc, updated_at: now };
+  const chapter = prevMeta.chapter_id
+    ? chaptersPayload.list.find((c) => c.id === prevMeta.chapter_id)
+    : undefined;
+  if (chapter) {
+    chapter.word_count = chaptersPayload.sections
+      .filter((s) => s.chapter_id === chapter.id)
+      .reduce((sum, s) => sum + (s.word_count || 0), 0);
+    const volume = chapter.volume_id ? volumes.find((v) => v.id === chapter.volume_id) : undefined;
+    if (volume) {
+      const chapterIds = new Set(
+        chaptersPayload.list.filter((c) => c.volume_id === volume.id).map((c) => c.id),
+      );
+      const volumeWc = chaptersPayload.sections
+        .filter((s) => s.chapter_id && chapterIds.has(s.chapter_id))
+        .reduce((sum, s) => sum + (s.word_count || 0), 0);
+      if ((volume.word_count || 0) !== volumeWc) {
+        volume.word_count = volumeWc;
+        writePerStoryEntity(dir, manifest, 'volumes', volumes);
+      }
+    }
+  }
+  writePerStoryEntity(dir, manifest, 'chapters', chaptersPayload);
+
+  const prevStats = story.stats;
+  const nextStats = {
+    word_count: Math.max(0, (prevStats?.word_count || 0) + (wc - oldWc)),
+    section_count: chaptersPayload.sections.length,
+    chapter_count: chaptersPayload.list.length,
+  };
+  writePerStoryEntity(dir, manifest, 'story', { ...story, stats: nextStats, updated_at: now });
+
+  manifest.generation = (manifest.generation ?? 0) + 1;
+  manifest.updatedAt = now;
+  writeStoryManifest(dir, manifest);
+
+  // 3) 同步全局 stats 缓存
+  writeStoryStats(storyId, nextStats);
+  return true;
+}
+
 /**
  * 设置节内容(富文本 HTML)
  * 单次 read-modify-write 原子操作,配合 withStoryWriteLock 串行化,避免并发 lost-update
@@ -2301,6 +2452,8 @@ export function setSectionContent(
   const storyId = findStoryIdByEntityId(id, 'sections');
   if (!storyId) return Promise.resolve();
   return withStoryWriteLock(storyId, () => {
+    const isPerStory = resolveStorageLayout(getDataDir()) === 'perStory';
+    if (isPerStory && setSectionContentPerStoryFast(storyId, id, content, bbcode)) return;
     const bundle = readStoryFile(storyId);
     if (!bundle) return;
     const idx = bundle.sections.findIndex((s) => s.id === id);
@@ -2308,7 +2461,6 @@ export function setSectionContent(
     const oldWc = bundle.sections[idx].word_count || 0;
     const wc = countWordsInHtml(content);
     const now = nowISO();
-    const isPerStory = resolveStorageLayout(getDataDir()) === 'perStory';
     let existingBbcode: string | null = bundle.sections[idx].bbcode ?? null;
     if (isPerStory) {
       const dir = getStoryDir(getDataDir(), storyId);
@@ -2496,7 +2648,7 @@ function findStoryIdByEntityId(entityId: string, entityType: IndexedEntityType):
 
   // 索引未命中：可能是索引建立后由外部写入的旧数据，兜底扫描一次并补齐索引
   for (const storyId of listStoryIds()) {
-    const bundle = readStoryFile(storyId);
+    const bundle = readStoryMetadata(storyId);
     if (!bundle) continue;
     const rows: Array<{ id: string }> =
       entityType === 'sections' ? bundle.sections

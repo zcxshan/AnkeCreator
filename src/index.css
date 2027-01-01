@@ -105,17 +105,20 @@
   --amber-border: #e5c97d;
   --amber-ink: #7a5100;
 
-  --dice-card-bg: #eef2ff;
-  --dice-card-border: #c7d2fe;
-  --dice-card-ink: #1e293b;
-  --dice-card-accent: #6366f1;
-  --dice-card-kind-bg: #e0e7ff;
-  --dice-card-kind-fg: #3730a3;
-  --dice-card-roll-bg: #6366f1;
-  --dice-card-roll-hover: #4f46e5;
-  --dice-card-hit-bg: #fef3c7;
-  --dice-card-hit-fg: #78350f;
-  --dice-card-hit-border: #f59e0b;
+  --dice-card-bg: var(--an-card);
+  --dice-card-border: var(--an-ink);
+  --dice-card-ink: var(--an-ink);
+  --dice-card-accent: var(--an-pink-deep);
+  --dice-card-kind-bg: var(--an-pink-soft);
+  --dice-card-kind-fg: var(--an-ink);
+  --dice-card-roll-bg: var(--an-pink);
+  --dice-card-roll-hover: var(--an-pink-deep);
+  --dice-card-hit-bg: var(--an-mint-soft);
+  --dice-card-hit-fg: var(--an-ink);
+  --dice-card-hit-border: var(--an-ink);
+  --dice-card-option-bg: var(--an-paper);
+  --dice-card-result-bg: var(--an-paper-2);
+  --dice-card-shadow: 0 3px 0 var(--an-ink);
 
   --danger: #f44747;
   --danger-hover: #c72d2d;
@@ -286,17 +289,20 @@
   --amber-border: #5a4320;
   --amber-ink: #f5d885;
 
-  --dice-card-bg: #2b2740;
-  --dice-card-border: #4c1d95;
-  --dice-card-ink: #e2e8f0;
-  --dice-card-accent: #a78bfa;
-  --dice-card-kind-bg: #37373d;
-  --dice-card-kind-fg: #c4b5fd;
-  --dice-card-roll-bg: #6366f1;
-  --dice-card-roll-hover: #818cf8;
-  --dice-card-hit-bg: #422006;
-  --dice-card-hit-fg: #fcd34d;
-  --dice-card-hit-border: #f59e0b;
+  --dice-card-bg: var(--an-card);
+  --dice-card-border: var(--an-ink);
+  --dice-card-ink: var(--an-ink);
+  --dice-card-accent: var(--an-pink);
+  --dice-card-kind-bg: var(--an-pink-soft);
+  --dice-card-kind-fg: var(--an-ink);
+  --dice-card-roll-bg: var(--an-pink);
+  --dice-card-roll-hover: var(--an-pink-deep);
+  --dice-card-hit-bg: var(--an-mint-soft);
+  --dice-card-hit-fg: var(--an-ink);
+  --dice-card-hit-border: var(--an-ink);
+  --dice-card-option-bg: var(--an-paper);
+  --dice-card-result-bg: var(--an-paper-2);
+  --dice-card-shadow: 0 3px 0 #0f0b18;
 
   --danger: #f48771;
   --danger-hover: #e05a40;
@@ -498,10 +504,9 @@ body {
   cursor: default;
 }
 
-/* 空内容占位符（"开始写作…"）改由 Tiptap Placeholder 渲染在首个段落内
- * （p.is-editor-empty::before，见下方规则）：
- * 旧方案把 ::before 挂在编辑器根节点上，会独占一行把正文挤到下一行，
- * 导致初始光标不在最前面、点占位文字无法直接开始输入。 */
+/* 空内容占位符（"开始写作…"）由根元素 data-empty / data-placeholder 驱动，
+ * 只在整篇为空时显示在首个段落内部（见下方 ::before 规则）：
+ * 既不独占一行把正文挤到下一行，也不会随光标移动到其它空段落。 */
 
 /* 段落回车标记：每个段落末尾显示淡色 ↩；
  * 纯 CSS 生成内容：不进入 DOM / innerHTML，不会污染正文与导出结果。
@@ -531,10 +536,11 @@ body {
 .anke-editor-content .ProseMirror[contenteditable='false'] p::after {
   content: none;
 }
-/* ProseMirror 为"空段落 / 以 <br> 结尾的段落"补的 trailingBreak 仅用于撑出行高；
- * 隐藏后由 ::after 的 ↩ 撑出行盒，避免空段落里的 ↩ 被换到第二行 */
-.anke-editor-content .ProseMirror p > br.ProseMirror-trailingBreak {
-  display: none;
+/* 空段落 / 以软换行结尾的段落（含 trailingBreak）不显示 ↩：
+ * 保留 trailingBreak 本身可见，它负责撑出行盒并让浏览器能正常放置光标、框选空行、
+ * 以及用 ↑/↓ 在行间逐行移动；若隐藏它，空行将无法点击/选中且方向键会跨行跳。 */
+.anke-editor-content .ProseMirror p:has(> br.ProseMirror-trailingBreak)::after {
+  content: none;
 }
 
 .anke-editor-content[contenteditable='false'] p,
@@ -607,11 +613,37 @@ body {
   text-indent: 0;
 }
 
-.anke-editor-content .ProseMirror p.is-editor-empty::before,
-.anke-editor-content .ProseMirror h1.is-editor-empty::before,
-.anke-editor-content .ProseMirror h2.is-editor-empty::before,
-.anke-editor-content .ProseMirror h3.is-editor-empty::before {
-  content: attr(data-placeholder);
+/* 写作模式：首行缩进（仅顶层普通段落；图片/骰子块与居中/右对齐段落不缩进） */
+.anke-editor-content.anke-first-line-indent .ProseMirror > p {
+  text-indent: 2em;
+}
+.anke-editor-content.anke-first-line-indent .ProseMirror > p:has(div[data-type]),
+.anke-editor-content.anke-first-line-indent .ProseMirror > p[style*="text-align: center"],
+.anke-editor-content.anke-first-line-indent .ProseMirror > p[style*="text-align: right"],
+.anke-editor-content.anke-first-line-indent .ProseMirror > p[style*="text-align:center"],
+.anke-editor-content.anke-first-line-indent .ProseMirror > p[style*="text-align:right"] {
+  text-indent: 0;
+}
+
+/* 写作模式：稿纸横线（按 1.7em 行高在每个顶层段落内画淡横线，仅显示不导出） */
+.anke-editor-content.anke-ruled-lines .ProseMirror > p:not(:has(div[data-type])) {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(1.7em - 1px),
+    var(--border-color) calc(1.7em - 1px),
+    var(--border-color) 1.7em
+  );
+  background-origin: content-box;
+  background-clip: content-box;
+}
+
+/* 「开始写作…」只在整篇为空（data-empty="true"）时显示在首个段落，不随光标移动 */
+.anke-editor-content .ProseMirror[data-empty='true'][contenteditable='true'] > p:first-child::before,
+.anke-editor-content .ProseMirror[data-empty='true'][contenteditable='true'] > h1:first-child::before,
+.anke-editor-content .ProseMirror[data-empty='true'][contenteditable='true'] > h2:first-child::before,
+.anke-editor-content .ProseMirror[data-empty='true'][contenteditable='true'] > h3:first-child::before {
+  content: '开始写作…';
   float: left;
   color: var(--prose-placeholder);
   pointer-events: none;
@@ -2167,7 +2199,7 @@ html.capacitor-platform-ios body.keyboard-open .mobile-bottom-nav {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 26px;
+  height: 30px;
   padding: 0 10px;
   border-radius: 999px;
   border: 1.5px solid var(--an-ink-faint);

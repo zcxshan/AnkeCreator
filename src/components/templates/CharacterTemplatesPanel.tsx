@@ -966,7 +966,7 @@ function CharacterTemplateEditor({
                             <button
                               onClick={() => moveVariant(idx, -1)}
                               disabled={!hasPrev}
-                              className="text-[11px] px-1 py-0.5 rounded disabled:opacity-30 text-[var(--text-secondary)]"
+                              className="text-[11px] min-w-[28px] min-h-[28px] inline-flex items-center justify-center px-1.5 rounded disabled:opacity-30 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:scale-90"
                               title="在同分类内上移"
                             >
                               ↑
@@ -974,14 +974,14 @@ function CharacterTemplateEditor({
                             <button
                               onClick={() => moveVariant(idx, 1)}
                               disabled={!hasNext}
-                              className="text-[11px] px-1 py-0.5 rounded disabled:opacity-30 text-[var(--text-secondary)]"
+                              className="text-[11px] min-w-[28px] min-h-[28px] inline-flex items-center justify-center px-1.5 rounded disabled:opacity-30 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:scale-90"
                               title="在同分类内下移"
                             >
                               ↓
                             </button>
                             <button aria-label="删除"
                               onClick={() => deleteVariant(idx)}
-                              className="text-[11px] px-1 py-0.5 rounded text-[var(--danger)]"
+                              className="text-[11px] min-w-[28px] min-h-[28px] inline-flex items-center justify-center px-1.5 rounded text-[var(--danger)] hover:bg-[var(--bg-hover)] active:scale-90"
                               title="删除"
                             >
                               <Icon name="x" size={13} />

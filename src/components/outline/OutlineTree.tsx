@@ -200,7 +200,7 @@ export function OutlineTree({ onJumpToChapter }: OutlineTreeProps) {
                   }}
                 >
                   <button
-                    className="shrink-0 w-4 h-4 flex items-center justify-center text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    className="shrink-0 w-6 h-6 flex items-center justify-center text-sm rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                     onClick={() =>
                       setExpandedVolumes((prev) => ({
                         ...prev,
@@ -245,7 +245,7 @@ export function OutlineTree({ onJumpToChapter }: OutlineTreeProps) {
 
                   <div className="shrink-0 flex items-center gap-1">
                     <button
-                      className="text-[var(--text-secondary)] w-5 h-5 flex items-center justify-center rounded transition-colors"
+                      className="text-[var(--text-secondary)] w-6 h-6 flex items-center justify-center rounded transition-colors"
                       onClick={(e) => {
                         e.stopPropagation();
                         handleCreateChapter(v.outline.id);
@@ -254,13 +254,13 @@ export function OutlineTree({ onJumpToChapter }: OutlineTreeProps) {
                       onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-hover)'}
                       onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                     >
-                      <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                       </svg>
                     </button>
                     {editingId !== v.outline.id && (
                       <button
-                        className="text-[var(--text-secondary)] w-5 h-5 flex items-center justify-center rounded transition-colors"
+                        className="text-[var(--text-secondary)] w-6 h-6 flex items-center justify-center rounded transition-colors"
                         onClick={(e) => {
                           e.stopPropagation();
                           startEdit(v.outline.id, v.payload.title);
@@ -269,13 +269,13 @@ export function OutlineTree({ onJumpToChapter }: OutlineTreeProps) {
                         onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-hover)'}
                         onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                       >
-                        <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
                         </svg>
                       </button>
                     )}
                     <button
-                      className="text-[var(--text-secondary)] w-5 h-5 flex items-center justify-center rounded transition-colors"
+                      className="text-[var(--text-secondary)] w-6 h-6 flex items-center justify-center rounded transition-colors"
                       onClick={(e) => {
                         e.stopPropagation();
                         handleDelete(v.outline.id);
@@ -284,7 +284,7 @@ export function OutlineTree({ onJumpToChapter }: OutlineTreeProps) {
                       onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--bg-hover)'; e.currentTarget.style.color = 'var(--danger)'; }}
                       onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-secondary)'; }}
                     >
-                      <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                       </svg>
                     </button>
@@ -346,7 +346,7 @@ export function OutlineTree({ onJumpToChapter }: OutlineTreeProps) {
                           <div className="shrink-0 flex items-center gap-1">
                             {editingId !== c.outline.id && (
                               <button
-                                className="text-[var(--text-secondary)] w-5 h-5 flex items-center justify-center rounded transition-colors"
+                                className="text-[var(--text-secondary)] w-6 h-6 flex items-center justify-center rounded transition-colors"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   startEdit(c.outline.id, c.payload.title);
@@ -355,13 +355,13 @@ export function OutlineTree({ onJumpToChapter }: OutlineTreeProps) {
                                 onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-hover)'}
                                 onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                               >
-                                <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
                                 </svg>
                               </button>
                             )}
                             <button
-                              className="text-[var(--text-secondary)] w-5 h-5 flex items-center justify-center rounded transition-colors"
+                              className="text-[var(--text-secondary)] w-6 h-6 flex items-center justify-center rounded transition-colors"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 handleDelete(c.outline.id);
@@ -370,7 +370,7 @@ export function OutlineTree({ onJumpToChapter }: OutlineTreeProps) {
                               onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--bg-hover)'; e.currentTarget.style.color = 'var(--danger)'; }}
                               onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-secondary)'; }}
                             >
-                              <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                               </svg>
                             </button>
@@ -419,7 +419,7 @@ export function OutlineTree({ onJumpToChapter }: OutlineTreeProps) {
       >
         <button
           onClick={handleCreateVolume}
-          className="bg-[var(--accent)] text-[var(--text-on-accent)] px-2 py-1 text-xs rounded-md transition-colors"
+          className="bg-[var(--accent)] text-[var(--text-on-accent)] px-3 py-1.5 text-xs rounded-md transition-colors active:scale-95"
         >
           + 新增卷
         </button>

@@ -187,7 +187,7 @@ export function CharacterCard({
                 e.stopPropagation();
                 onEdit();
               }}
-              className="text-xs px-1.5 py-0.5 rounded"
+              className="text-xs px-2.5 min-h-[28px] inline-flex items-center rounded active:scale-95"
               style={{
                 background: isActive ? 'var(--accent-bg)' : 'var(--bg-toolbar)',
                 color: isActive ? 'var(--text-on-accent)' : 'var(--text-primary)',
@@ -204,7 +204,7 @@ export function CharacterCard({
                 e.stopPropagation();
                 onDelete();
               }}
-              className="text-xs px-1.5 py-0.5 rounded"
+              className="text-xs px-2.5 min-h-[28px] inline-flex items-center rounded active:scale-95"
               style={{
                 background: isActive ? 'var(--accent-bg)' : 'var(--danger-soft)',
                 color: isActive ? 'var(--text-on-accent)' : 'var(--danger)',

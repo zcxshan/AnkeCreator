@@ -45,6 +45,8 @@ export function countWordsFromHtml(html: string): { words: number; dice: number 
 /** 计算编辑器当前内容的字数（先尝试 JSON 结构解析，失败退回 HTML 解析） */
 export function computeSectionWordCount(content: string | null | undefined): number {
   if (!content) return 0;
+  // 当前正文是 HTML（旧版为 Tiptap doc JSON）：非 { 开头直接走 HTML 统计，省去 JSON.parse
+  if (content.trimStart().charCodeAt(0) !== 123) return countWordsFromHtml(content).words;
   try {
     const json = JSON.parse(content);
     if (json && typeof json === 'object') {

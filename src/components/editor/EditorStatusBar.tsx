@@ -49,7 +49,7 @@ export function BottomStatusBar({
   const selectionStats = useEditorStore((s) => s.selectionStats);
   const cursorStyles = useEditorStore((s) => s.cursorStyles) ?? {};
   const tabStyle = (active: boolean): CSSProperties => ({
-    padding: '3px 10px',
+    padding: '6px 12px',
     fontSize: 11.5,
     lineHeight: 1.25,
     fontWeight: active ? 700 : 500,

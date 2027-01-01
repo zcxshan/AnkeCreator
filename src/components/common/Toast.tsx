@@ -124,7 +124,7 @@ function ToastItem({
           }}
           style={{
             marginLeft: 4,
-            padding: '3px 9px',
+            padding: '6px 12px',
             border: '1px solid var(--an-ink-faint, var(--border-color))',
             borderRadius: 999,
             background: 'transparent',
@@ -141,7 +141,7 @@ function ToastItem({
       <button
         onClick={() => onHide(id)}
         aria-label="关闭"
-        className="ml-[2px] p-[2px] border-none bg-transparent text-[var(--text-secondary)] cursor-pointer text-[13px] opacity-[0.6] shrink-0"
+        className="ml-[2px] w-7 h-7 inline-flex items-center justify-center rounded border-none bg-transparent text-[var(--text-secondary)] cursor-pointer text-[14px] opacity-[0.6] shrink-0 hover:bg-[var(--bg-hover)] active:scale-90"
         onMouseEnter={(e) => {
           (e.currentTarget as HTMLButtonElement).style.opacity = '1';
         }}

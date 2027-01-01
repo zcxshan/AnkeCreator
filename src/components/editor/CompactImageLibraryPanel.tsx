@@ -200,7 +200,7 @@ export function CompactImageLibraryPanel({ onInsertImage }: CompactImageLibraryP
           {breadcrumb.length > 1 && (
             <button
               onClick={handleGoUp}
-              className="text-[var(--text-secondary)] px-1.5 py-0.5 text-xs rounded shrink-0"
+              className="text-[var(--text-secondary)] px-2.5 h-7 inline-flex items-center text-xs rounded shrink-0 hover:bg-[var(--bg-hover)] active:scale-95"
               title="返回上级"
             >
               ←
