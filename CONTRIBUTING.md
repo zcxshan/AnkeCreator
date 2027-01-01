@@ -21,7 +21,7 @@ pnpm typecheck     # TypeScript 类型检查
 pnpm test          # 运行单元测试
 pnpm build-web     # 构建 Web 渲染层
 pnpm build:win     # 构建 Windows 桌面端
-pnpm cap:build:apk # 构建 Android Debug APK
+pnpm apk:debug     # 构建 Android Debug APK
 ```
 
 更多构建说明见 [README.md](./README.md) 与 [docs/BUILDING.md](./docs/BUILDING.md)，代码架构与硬约束见 [AGENT.md](./AGENT.md)。

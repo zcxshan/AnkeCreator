@@ -92,12 +92,12 @@ pnpm install
 pnpm build:win
 ```
 
-`build:win` 会执行 `pnpm compile`（typecheck + vite build）后直接调用一次 `electron-builder --win --x64 --publish never`，不会重复打包。
+`build:win` 会执行 `vite build` 后直接调用一次 `electron-builder --win --x64 --publish never`，不重复跑 typecheck；类型检查请单独运行 `pnpm typecheck`（CI 也会执行），打包配置同时排除了主进程运行不需要的 `node_modules`。
 
 需要重新生成图标时可使用：
 
 ```bash
-pnpm build:full   # build:icons -> compile -> electron-builder -> 清理图标缓存
+pnpm build:icons  # 从 build/icon.png 生成 build/icon.ico
 ```
 
 ### 产物位置
@@ -145,10 +145,10 @@ pnpm keystore:gen   # 首次发布前生成 android/app/anke-release.jks 与 and
 ### 同步与构建
 
 ```bash
-pnpm cap:sync                  # build-web + 同步图标 + cap sync
+pnpm apk:debug                 # Debug APK：vite build + cap copy android + gradle assembleDebug（不跑 typecheck）
+pnpm apk:release               # Release APK：vite build + cap sync android + gradle assembleRelease（不跑 typecheck）
+pnpm cap:sync                  # build-web + cap sync（需要完整同步网页与原生配置时手动运行）
 pnpm cap:open:android          # 打开 Android Studio（推荐用于首次配置/调试）
-pnpm cap:build:apk             # Debug APK：cap:sync + gradle -p android assembleDebug --no-daemon
-pnpm cap:build:apk:release     # Release APK：cap:sync + gradle -p android assembleRelease --no-daemon
 ```
 
 ### 产物位置
@@ -199,7 +199,7 @@ android/app/build/outputs/apk/
 
 A: 使用项目内 store：`pnpm install --store-dir .pnpm-store`。
 
-### Q: `cap:build:apk:release` 提示找不到 keystore？
+### Q: `apk:release` 提示找不到 keystore？
 
 A: 先运行 `pnpm keystore:gen` 生成签名配置。
 
@@ -233,13 +233,11 @@ A: 同步修改 `package.json` 的 `version`、`android/app/build.gradle` 的 `v
 | `pnpm build-web`              | 构建渲染层与 Electron 主进程/preload     |
 | `pnpm smoke:electron`         | 本地 Electron UI 冒烟（需先 build-web）  |
 | `pnpm compile`                | typecheck + vite build                   |
-| `pnpm build`                  | compile + electron-builder（当前平台）   |
-| `pnpm build:win`              | Windows x64 NSIS 安装包                  |
-| `pnpm build:full`             | 生成图标 + compile + 打包 + 清理图标缓存 |
+| `pnpm build:win`              | Windows x64 NSIS 安装包（不跑 typecheck） |
 | `pnpm build:icons`            | 从 PNG 生成 Windows 图标                 |
 | `pnpm sync:icons`             | 同步 Android 图标资源                    |
-| `pnpm cap:sync`               | build-web + 同步图标 + cap sync          |
+| `pnpm cap:sync`               | build-web + cap sync                     |
 | `pnpm cap:open:android`       | 打开 Android Studio                      |
-| `pnpm cap:build:apk`          | Android Debug APK                        |
-| `pnpm cap:build:apk:release`  | Android Release APK（需要 keystore）     |
+| `pnpm apk:debug`              | Android Debug APK（不跑 typecheck）      |
+| `pnpm apk:release`            | Android Release APK（需要 keystore，不跑 typecheck） |
 | `pnpm keystore:gen`           | 生成 Android release keystore            |

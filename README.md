@@ -41,7 +41,7 @@
 | 平台 | 状态 | 打包命令 | 产物 |
 | --- | --- | --- | --- |
 | **Windows** | ✅ 主推 | `pnpm build:win` | `release/*.exe` |
-| **Android** | ✅ 移动端 | `pnpm cap:build:apk` | `android/app/build/outputs/apk/*.apk` |
+| **Android** | ✅ 移动端 | `pnpm apk:debug` | `android/app/build/outputs/apk/*.apk` |
 | **macOS** | ⏳ 暂缓 | — | — |
 | **Linux** | ⏳ 暂缓 | — | — |
 | **Web** | ⚠️ 实验性 | `pnpm build-web` | `dist/` |
@@ -73,14 +73,12 @@ pnpm dev          # 启动 Vite + Electron，自动 reload
 | 命令 | 用途 |
 | --- | --- |
 | `pnpm build:win` | **Windows 安装包**（NSIS + x64 + 桌面快捷方式 + 协议关联） |
-| `pnpm build` | 编译 + Vite + electron-builder 全套 |
 | `pnpm build:icons` | 从 PNG 生成 ICO 图标（脚本：`scripts/generate-icon.js`） |
-| `pnpm build:full` | 完整流程（图标生成 → 编译 → 打包 → 清缓存） |
 | `pnpm build-web` | 仅前端构建（用于 Capacitor） |
 | `pnpm cap:sync` | 同步 web 产物到 Capacitor |
 | `pnpm cap:open:android` | 打开 Android Studio |
-| `pnpm cap:build:apk` | **Android Debug APK**（`assembleDebug`） |
-| `pnpm cap:build:apk:release` | **Android Release APK**（`assembleRelease`，已签名） |
+| `pnpm apk:debug` | **Android Debug APK**（`assembleDebug`） |
+| `pnpm apk:release` | **Android Release APK**（`assembleRelease`，已签名） |
 | `pnpm keystore:gen` | **生成 Android release keystore**（首次打包前必跑） |
 | `pnpm preview` | Vite 预览构建产物 |
 | `pnpm lint` | ESLint 检查（渐进式门禁，当前 0 error / 既有 warning 逐步清理） |

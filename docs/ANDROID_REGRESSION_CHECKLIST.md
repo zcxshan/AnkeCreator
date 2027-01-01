@@ -4,7 +4,7 @@
 
 ## 0. 回归前准备
 
-- [ ] 安装包：`pnpm build-web && pnpm cap:sync && pnpm cap:build:apk` 生成 Debug APK
+- [ ] 安装包：`pnpm apk:debug` 生成 Debug APK
 - [ ] 核对 APK 信息：`package=com.ankecreator.app`、`versionName=5.0.0`、`versionCode=500`
 - [ ] 使用干净模拟器数据（或备份旧数据后清理应用数据）
 - [ ] 模拟器准备至少两种窗口尺寸：小屏手机（如 360×640dp）与常规手机/平板，分别测竖屏与横屏
