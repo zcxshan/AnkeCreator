@@ -130,6 +130,11 @@ export function EditorPage({ onBack, onOpenReader }: EditorPageProps) {
   const [stylePanelCollapsed, setStylePanelCollapsed] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 768,
   );
+  // 每个作品的骰子历史保存在该作品自己的数据中：切换作品时加载对应记录
+  useEffect(() => {
+    void useDiceHistoryStore.getState().loadForStory(activeStoryId ?? null);
+  }, [activeStoryId]);
+
   // BBCode 视图的本地草稿（受控 textarea 用）
 
   // 搜索面板需要访问的编辑器 DOM ref

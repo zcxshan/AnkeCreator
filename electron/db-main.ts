@@ -104,6 +104,7 @@ import {
   writeStoryMetadataAt,
   findStoryIdByEntityId,
   findStoryIdByChapterId,
+  getStoryDiceHistoryCount,
   type StoryRow,
   type VolumeRow,
   type ChapterRow,
@@ -468,6 +469,7 @@ export interface StoryWithStats extends StoryRow {
   wordCount: number;
   sectionCount: number;
   chapterCount: number;
+  diceCount: number;
 }
 
 export function listStoriesWithStats(): StoryWithStats[] {
@@ -481,6 +483,7 @@ export function listStoriesWithStats(): StoryWithStats[] {
       wordCount: stats?.word_count ?? 0,
       sectionCount: stats?.section_count ?? 0,
       chapterCount: stats?.chapter_count ?? 0,
+      diceCount: getStoryDiceHistoryCount(story.id),
     };
   });
 }

@@ -10,9 +10,9 @@ import {
 } from './storyStore';
 import {
   readStoryManifest,
+  writeStoryManifest,
   readSectionFromManifest,
   readEntityFromManifest,
-  writeStoryManifest,
   type StoryEntityName,
   type StoryManifest,
 } from './manifest';
@@ -1070,6 +1070,67 @@ export function writeStoryMetadataAt(
 }
 
 // —— 辅助：根据实体 id 反查 storyId —— //
+
+// —— 作品级骰子历史（存储于作品目录 dice.json）—— //
+
+export function getStoryDiceHistory(storyId: string): unknown[] {
+  const layout = resolveStorageLayout(getDataDir());
+  if (layout === 'perStory') {
+    const dir = getStoryDir(getDataDir(), storyId);
+    if (!fs.existsSync(dir)) return [];
+    try {
+      const manifest = readStoryManifest(dir);
+      if (!manifest) return [];
+      const dice = readEntityFromManifest<{ dice_history?: unknown[] }>(dir, manifest, 'dice');
+      return Array.isArray(dice?.dice_history) ? dice!.dice_history : [];
+    } catch {
+      return [];
+    }
+  }
+  const bundle = readStoryFile(storyId);
+  return Array.isArray(bundle?.dice_history) ? bundle!.dice_history : [];
+}
+
+/** 只读取作品骰子记录条数（列表统计用，不加载其余实体） */
+export function getStoryDiceHistoryCount(storyId: string): number {
+  return getStoryDiceHistory(storyId).length;
+}
+
+/** 写入某个作品的骰子历史：perStory 布局只写 dice.json + manifest，不触碰正文 */
+export function setStoryDiceHistory(storyId: string, records: unknown[]): Promise<boolean> {
+  const safeRecords = Array.isArray(records) ? records : [];
+  return withStoryWriteLock(storyId, () => {
+    try {
+      const layout = resolveStorageLayout(getDataDir());
+      if (layout === 'perStory') {
+        const dir = getStoryDir(getDataDir(), storyId);
+        if (!fs.existsSync(dir)) return false;
+        ensurePerStoryHealed(storyId, dir);
+        const manifest = readStoryManifest(dir);
+        if (!manifest) return false;
+        const current = readEntityFromManifest<Record<string, unknown>>(dir, manifest, 'dice');
+        const base = current && typeof current === 'object' ? current : {};
+        const desired = { ...base, dice_history: safeRecords };
+        if (sameJsonValue(current, desired)) return true;
+        markStoryDirty(dir, 'dice-history-write');
+        writePerStoryEntity(dir, manifest, 'dice', desired);
+        manifest.generation = (manifest.generation ?? 0) + 1;
+        manifest.updatedAt = new Date().toISOString();
+        writeStoryManifest(dir, manifest);
+        clearStoryDirty(dir);
+        return true;
+      }
+      const bundle = readStoryFile(storyId);
+      if (!bundle) return false;
+      bundle.dice_history = safeRecords as StoryBundle['dice_history'];
+      writeStoryFile(storyId, bundle);
+      return true;
+    } catch (e) {
+      console.error('[db-main] setStoryDiceHistory failed:', e);
+      return false;
+    }
+  });
+}
 
 export function findStoryIdByEntityId(entityId: string, entityType: IndexedEntityType): string | null {
   if (!entityStoryIndex) buildEntityIndex();

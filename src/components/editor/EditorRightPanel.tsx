@@ -11,8 +11,9 @@ import { CompactImageLibraryPanel } from './CompactImageLibraryPanel';
 import { BgmLibraryPanel } from '../resource/BgmLibraryPanel';
 import { QuickDicePanel, DiceHistoryPanel } from './DicePanels';
 import { CompactCharacterPanel } from './CharacterPanels';
+import { PresetLayoutPanel } from './PresetLayoutPanel';
 
-// ========== 右侧栏：属性 / 骰点记录 / 图库 / 人物 四 Tab 切换 ==========
+// ========== 右侧栏：属性 / 骰点记录 / 资源库 / 人物 四 Tab 切换 ==========
 // 人物角色已并入右栏（可搜索、切换按人物/按差分、插入差分到正文）
 // memo 包裹：EditorPage 重渲染时跳过（其 props 均为稳定引用 / 内部自行订阅 store）
 
@@ -126,7 +127,7 @@ export const RightPanel = memo(function RightPanel({
   }[] = [
     { key: 'properties', label: '属性', icon: 'settings' },
     { key: 'dice', label: '骰点', icon: 'dices' },
-    { key: 'gallery', label: '图库', icon: 'image' },
+    { key: 'gallery', label: '资源库', icon: 'image' },
     { key: 'characters', label: '人物', icon: 'users' },
   ];
 
@@ -406,11 +407,16 @@ export const RightPanel = memo(function RightPanel({
               </div>
               )}
             </div>
+
+            {/* 预制排版：位于属性面板下方，点击模板右侧「+」插入光标处 */}
+            <PresetLayoutPanel
+              richTextEditorCommandsRef={richTextEditorCommandsRef}
+              onShowToast={onShowToast}
+            />
           </div>
         )}
         {activeTab === 'dice' && (
             <DiceHistoryPanel
-              storyId={activeStoryId}
               onJumpToDice={onJumpToDice}
               onRestoreDice={onRestoreDice}
               onInsertUnrolledDice={onInsertUnrolledDice}

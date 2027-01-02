@@ -8,6 +8,7 @@
 
 import type { Character, Section, Story, DiceConfig, DiceResult, DiceStyleConfig, DiceTextStyle } from '../types';
 import { htmlToNGABBCode, cssColorToNga, cssFontToNga, ptToSizePercent } from './ngaHtmlToBBCode';
+import { normalizeDiceDisplayText } from './diceEngine';
 
 const DEFAULT_SECTION_SEPARATOR = '\n\n';
 
@@ -144,7 +145,7 @@ export function renderDiceBlock(
 
   if (cfg.expression) {
     // 表达式模式：使用 displayText 或简化格式
-    const displayText = last?.displayText || `[${cfg.expression}=?]`;
+    const displayText = normalizeDiceDisplayText(last?.displayText) || `[${cfg.expression}=?]`;
     const text = `${name ? name + ' ' : ''}ROLL ${displayText.slice(1, -1)}`;
     return style?.resultText
       ? diceTextStyleToBBCode(text, { bold: true, ...style.resultText })

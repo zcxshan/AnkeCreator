@@ -32,7 +32,6 @@ import { AddToFavoriteDialog } from '../common/AddToFavoriteDialog';
 import { validateImportFormat } from '../../utils/storyImport';
 import { importStoryFromRawText } from '../../utils/storyImportFlow';
 import { exportStoryBundle } from '../../utils/storyExportBundle';
-import { useDiceHistoryStore } from '../../store/diceHistoryStore';
 import * as favoritesDb from '../../db/favorites';
 import type { Favorite } from '../../types/story';
 
@@ -164,11 +163,10 @@ export function WorksListPage({ onOpenStory, onBack, onShowAuthor, onOpenReader 
       // 一次性聚合查询：3 次文件读 vs 原来 N×M 次（消灭 N+1）
       const storiesWithStats = await db.listStoriesWithStats();
       if (token !== loadWorksTokenRef.current) return;
-      const diceRecords = useDiceHistoryStore.getState().records;
       const result: WorkSummary[] = storiesWithStats.map((story: any) => ({
         ...story,
         wordCount: story.wordCount || 0,
-        diceCount: diceRecords.filter((r: any) => r.storyId === story.id).length,
+        diceCount: Number(story.diceCount) || 0,
         sectionCount: story.sectionCount || 0,
         chapterCount: story.chapterCount || 0,
       }));
@@ -346,7 +344,7 @@ export function WorksListPage({ onOpenStory, onBack, onShowAuthor, onOpenReader 
   const handleExportStory = async (id: string) => {
     const story = stories.find((s) => s.id === id);
     if (!story) return;
-    const diceHistory = useDiceHistoryStore.getState().getRecordsByStory(id);
+    const diceHistory = await db.getStoryDiceHistory(id);
     // 单文件导出：正文逐节读取并内嵌到 chapters[].sections[].content，
     // 导出的 JSON 可直接被导入流程还原为完整作品。
     let exportData: Awaited<ReturnType<typeof exportStoryBundle>>;
@@ -833,7 +831,7 @@ export function WorksListPage({ onOpenStory, onBack, onShowAuthor, onOpenReader 
           // sectionId 映射失败时保留原值而非清空,避免骰子记录丢失
           sectionId: (r.sectionId && sectionIdMap[r.sectionId]) || r.sectionId || '',
         }));
-        useDiceHistoryStore.getState().addRecords(newRecords);
+        await db.setStoryDiceHistory(newStory.id, newRecords);
       }
 
       // 校准所有卷/章/节 word_count，确保进度条走完时字数已全部落盘

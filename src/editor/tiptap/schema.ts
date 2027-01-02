@@ -303,6 +303,86 @@ export const AnkeInlineImage = Node.create({
  * 否则会被静默丢弃（尤其 onerror 承载图片加载失败回退）。
  * data-selected（瞬态选中态）与 style（UI 还原）视为「有意归一化」，由 NodeView 重建。
  */
+/**
+ * inlineImageBlock —— 行内可缩放图片。
+ *
+ * 编辑界面通过工具栏 / 资源库 / 人物面板插入的图片使用该节点：
+ * 与文字处于同一段落，可写「头像 + 台词」这类图文混排，不再独占一整行。
+ * 旧文档中的块级 imageBlock 继续兼容，不做迁移。
+ */
+export const AnkeInlineImageBlock = Node.create({
+  name: 'inlineImageBlock',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  defining: true,
+  marks: '_',
+  addAttributes() {
+    return {
+      size: {
+        default: 'original',
+        parseHTML: (el) => el.getAttribute('data-size') ?? 'original',
+        renderHTML: (attrs) => ({ 'data-size': attrs.size }),
+      },
+      width: {
+        default: null,
+        parseHTML: (el) => readAttr(el, 'data-width'),
+        renderHTML: (attrs) => omitNull({ 'data-width': attrs.width }),
+      },
+      height: {
+        default: null,
+        parseHTML: (el) => readAttr(el, 'data-height'),
+        renderHTML: (attrs) => omitNull({ 'data-height': attrs.height }),
+      },
+      src: {
+        default: null,
+        parseHTML: (el) => readAttr(el.querySelector('img'), 'src'),
+        renderHTML: () => ({}),
+      },
+      alt: {
+        default: null,
+        parseHTML: (el) => readAttr(el.querySelector('img'), 'alt'),
+        renderHTML: () => ({}),
+      },
+      dataOriginalSrc: {
+        default: null,
+        parseHTML: (el) => readAttr(el.querySelector('img'), 'data-original-src'),
+        renderHTML: () => ({}),
+      },
+      dataName: {
+        default: null,
+        parseHTML: (el) => readAttr(el.querySelector('img'), 'data-name'),
+        renderHTML: () => ({}),
+      },
+      onerror: {
+        default: null,
+        parseHTML: (el) => readAttr(el.querySelector('img'), 'onerror'),
+        renderHTML: () => ({}),
+      },
+    }
+  },
+  parseHTML() {
+    return [{ tag: 'span[data-type="inline-image-block"]', priority: ATOMIC_RULE_PRIORITY }]
+  },
+  renderHTML({ node, HTMLAttributes }) {
+    const img = omitNull({
+      src: node.attrs.src,
+      alt: node.attrs.alt,
+      'data-original-src': node.attrs.dataOriginalSrc,
+      'data-name': node.attrs.dataName,
+      onerror: node.attrs.onerror,
+    })
+    return [
+      'span',
+      mergeAttributes(HTMLAttributes, {
+        'data-type': 'inline-image-block',
+        contenteditable: 'false',
+      }),
+      ['img', mergeAttributes(img)],
+    ]
+  },
+})
+
 export const AnkeImageBlock = Node.create({
   name: 'imageBlock',
   group: 'block',
@@ -751,13 +831,14 @@ export function createAnkeExtensions(): Extensions {
     ListItem,
 
     // 表格（开源实现，替换自研 commands.ts 的单元格导航）
-    Table.configure({ resizable: false }),
+    Table.configure({ resizable: false, cellMinWidth: 56 }),
     TableRow,
     TableHeader,
     TableCell,
 
     // 行内节点
     AnkeInlineImage,
+    AnkeInlineImageBlock,
 
     // 原子块
     AnkeImageBlock,

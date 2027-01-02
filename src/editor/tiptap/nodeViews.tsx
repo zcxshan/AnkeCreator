@@ -456,6 +456,197 @@ class ImageBlockNodeView implements NodeView {
   }
 }
 
+/**
+ * 行内图片 NodeView：与 imageBlock 共享缩放/删除/本地标记/加载兜底，
+ * 但 DOM 为 inline-block span，可与文字同处一段落。
+ */
+class InlineImageBlockNodeView implements NodeView {
+  dom: HTMLElement
+  private props: NodeViewRendererProps
+  private img: HTMLImageElement
+  private selected = false
+
+  constructor(props: NodeViewRendererProps) {
+    this.props = props
+    const block = document.createElement('span')
+    block.setAttribute('data-type', 'inline-image-block')
+    block.setAttribute('contenteditable', 'false')
+    block.setAttribute('draggable', 'true')
+    block.setAttribute('tabindex', '-1')
+    Object.assign(block.style, {
+      display: 'inline-block',
+      position: 'relative',
+      verticalAlign: 'middle',
+      maxWidth: '100%',
+      margin: '0 3px',
+      outline: 'none',
+      userSelect: 'auto',
+      cursor: 'grab',
+    } as CSSStyleDeclaration)
+
+    const img = document.createElement('img')
+    img.style.display = 'inline-block'
+    img.style.verticalAlign = 'middle'
+    block.appendChild(img)
+
+    this.dom = block
+    this.img = img
+    this.syncFromNode(props.node)
+  }
+
+  private syncFromNode(node: PMNode): void {
+    const attrs = node.attrs
+    const size = String(attrs.size ?? NGA_DEFAULT_IMAGE_SIZE)
+    const block = this.dom
+    block.setAttribute('data-size', size)
+    if (attrs.width != null && attrs.width !== '') block.setAttribute('data-width', String(attrs.width))
+    else block.removeAttribute('data-width')
+    if (attrs.height != null && attrs.height !== '') block.setAttribute('data-height', String(attrs.height))
+    else block.removeAttribute('data-height')
+
+    const img = this.img
+    const src = String(attrs.src ?? '')
+    const prevSrc = img.getAttribute('src') ?? ''
+    if (src !== prevSrc) {
+      img.setAttribute('src', src)
+      this.attachFallback(src)
+    }
+    if (attrs.alt != null) img.setAttribute('alt', String(attrs.alt))
+    const original = String(attrs.dataOriginalSrc ?? src)
+    img.setAttribute('data-original-src', original)
+
+    const isLocal = isLocalImageSource(src) || isLocalImageSource(original)
+    let sourceBadge = block.querySelector<HTMLElement>('[data-role="image-source-badge"]')
+    if (isLocal) {
+      if (!sourceBadge) {
+        sourceBadge = document.createElement('span')
+        sourceBadge.setAttribute('data-role', 'image-source-badge')
+        sourceBadge.setAttribute('contenteditable', 'false')
+        sourceBadge.title = '本地图片（保存在本机，不随作品链接分享）'
+        sourceBadge.textContent = '本地'
+        sourceBadge.style.cssText = [
+          'position:absolute',
+          'top:-2px',
+          'left:-2px',
+          'z-index:4',
+          'pointer-events:none',
+          'padding:0 6px',
+          'border-radius:999px',
+          'background:var(--an-pink, #ff7eb6)',
+          'color:#fff',
+          'border:1px solid var(--an-ink, #2b2b2b)',
+          'font-size:10px',
+          'font-weight:700',
+          'line-height:1.5',
+          'box-shadow:0 1px 0 var(--an-ink, #2b2b2b)',
+          'user-select:none',
+        ].join(';')
+        block.appendChild(sourceBadge)
+      }
+    } else if (sourceBadge) {
+      sourceBadge.remove()
+    }
+    if (attrs.dataName != null) img.setAttribute('data-name', String(attrs.dataName))
+    else img.removeAttribute('data-name')
+    img.removeAttribute('onerror')
+
+    applyImageStyles(img, size)
+    img.style.verticalAlign = 'middle'
+    if (attrs.width != null && attrs.width !== '') img.style.width = `${attrs.width}px`
+    img.style.maxWidth = '100%'
+    img.style.height = 'auto'
+  }
+
+  private attachFallback(src: string): void {
+    const candidates = buildNgaUrlCandidates(src)
+    const primary = candidates[0] ?? src
+    void resolveImageSrc(primary, {
+      readAsDataUrl: (path) => window.electronAPI?.readAsDataUrl?.(path) ?? Promise.resolve(undefined),
+    }).then((resolved) => {
+      this.img.src = resolved.src
+      attachImageErrorHandler(this.img, src, {
+        reason: resolved.reason,
+        fileName: src.split(/[\\/]/).pop(),
+        onReselect: () => {
+          this.img.dispatchEvent(new CustomEvent('anke:image-reselect', { bubbles: true, detail: { src } }))
+        },
+      })
+      recordImageEvent({
+        src,
+        kind: resolved.kind,
+        ok: !resolved.reason,
+        reason: resolved.reason,
+      })
+    })
+  }
+
+  update(node: PMNode): boolean {
+    if (node.type.name !== 'inlineImageBlock') return false
+    this.props = { ...this.props, node }
+    this.syncFromNode(node)
+    if (this.selected) this.renderHandles()
+    return true
+  }
+
+  private renderHandles(): void {
+    clearImageHandles(this.dom)
+    renderImageHandles(
+      this.dom,
+      this.img,
+      () => {
+        deleteNode(this.props)
+        this.notifySelected(null)
+      },
+      (width, height) => {
+        setNodeAttrs(this.props, { width: String(width), height: String(height) })
+        this.notifySelected({ width, height })
+      },
+    )
+  }
+
+  private notifySelected(size: { width: number; height: number } | null): void {
+    if (!handlers.onImageSelected) return
+    if (!size) {
+      handlers.onImageSelected(null)
+      return
+    }
+    const src = this.img.getAttribute('data-original-src') || this.img.getAttribute('src') || ''
+    handlers.onImageSelected({
+      width: size.width,
+      height: size.height,
+      src,
+      dataSize: this.dom.getAttribute('data-size') || 'original',
+    })
+  }
+
+  selectNode(): void {
+    this.selected = true
+    this.dom.setAttribute('data-selected', 'true')
+    this.renderHandles()
+    const img = this.img
+    this.notifySelected({
+      width: parseInt(this.dom.getAttribute('data-width') || '', 10) || img.clientWidth || 400,
+      height: parseInt(this.dom.getAttribute('data-height') || '', 10) || img.clientHeight || 0,
+    })
+  }
+
+  deselectNode(): void {
+    this.selected = false
+    this.dom.removeAttribute('data-selected')
+    clearImageHandles(this.dom)
+    this.notifySelected(null)
+  }
+
+  stopEvent(event: Event): boolean {
+    const target = event.target as HTMLElement | null
+    return !!target?.closest?.('[data-role="image-handle"], [data-role="image-delete"]')
+  }
+
+  ignoreMutation(): boolean {
+    return true
+  }
+}
+
 // ============================================================
 // 二、diceCard —— 骰子卡
 // ============================================================
@@ -921,6 +1112,7 @@ class CollapseBlockNodeView implements NodeView {
 // ============================================================
 export interface AnkeNodeViewFactory {
   imageBlock: () => NodeViewRenderer
+  inlineImageBlock: () => NodeViewRenderer
   audioBlock: () => NodeViewRenderer
   diceCard: () => NodeViewRenderer
   collapseBlock: () => NodeViewRenderer
@@ -928,6 +1120,7 @@ export interface AnkeNodeViewFactory {
 
 export const ankeNodeViews: AnkeNodeViewFactory = {
   imageBlock: () => (props) => new ImageBlockNodeView(props),
+  inlineImageBlock: () => (props) => new InlineImageBlockNodeView(props),
   audioBlock: () => (props) => new AudioBlockNodeView(props),
   diceCard: () => (props) => new DiceCardNodeView(props),
   collapseBlock: () => (props) => new CollapseBlockNodeView(props),

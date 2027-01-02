@@ -35,15 +35,19 @@ export interface AnkeCommandsDeps {
   getScrollEl: () => HTMLDivElement | null
 }
 
-/** 找到 imageBlock 在文档中的位置：NodeSelection 直选 / 选区祖先块 */
+/** 找到图片节点（块级 imageBlock 或行内 inlineImageBlock）在文档中的位置 */
 export function findImageBlockPos(editor: Editor): number | null {
   const { selection } = editor.state
-  if (selection instanceof NodeSelection && selection.node.type.name === 'imageBlock') {
+  if (
+    selection instanceof NodeSelection &&
+    (selection.node.type.name === 'imageBlock' || selection.node.type.name === 'inlineImageBlock')
+  ) {
     return selection.from
   }
   const { $from } = selection
   for (let depth = $from.depth; depth > 0; depth -= 1) {
-    if ($from.node(depth).type.name === 'imageBlock') return $from.before(depth)
+    const name = $from.node(depth).type.name
+    if (name === 'imageBlock' || name === 'inlineImageBlock') return $from.before(depth)
   }
   return null
 }
@@ -176,8 +180,8 @@ export function createAnkeCommands(deps: AnkeCommandsDeps): RichTextEditorComman
       const editor = getEditor()
       if (!editor || !src) return
       const resolved = sizeAttrs(size ?? NGA_DEFAULT_IMAGE_SIZE)
-      insertBlockAndKeepCaret(editor, {
-        type: 'imageBlock',
+      const nodeJSON: JSONContent = {
+        type: 'inlineImageBlock',
         attrs: {
           size: resolved.size,
           width: resolved.width,
@@ -186,7 +190,32 @@ export function createAnkeCommands(deps: AnkeCommandsDeps): RichTextEditorComman
           alt: '本地图片',
           dataOriginalSrc: src,
         },
-      })
+      }
+      const { state } = editor
+      const { selection, schema } = state
+      if (selection instanceof NodeSelection) {
+        if (selection.node.isInline) {
+          // 选中已有行内图片时直接替换，不能向段落内部插入块级 paragraph
+          editor.chain().focus().deleteSelection().insertContent(nodeJSON).run()
+          return
+        }
+        // 选中了块级原子节点（骰子/旧图片块等）时，在它后面另起段落插入行内图片，避免覆盖原内容
+        const node = PMNode.fromJSON(schema, nodeJSON)
+        const paragraph = schema.nodes.paragraph.create(null, node)
+        const insertPos = selection.to
+        const tr = state.tr.insert(insertPos, paragraph)
+        const caretPos = insertPos + 1 + node.nodeSize
+        tr.setSelection(TextSelection.near(tr.doc.resolve(caretPos)))
+        editor.view.dispatch(tr.scrollIntoView())
+        editor.commands.focus()
+        return
+      }
+      editor.chain().focus().insertContent(nodeJSON).run()
+    },
+
+    insertHtml(html: string) {
+      if (!html) return
+      getEditor()?.chain().focus().insertContent(html).run()
     },
 
     insertAudio(src: string) {

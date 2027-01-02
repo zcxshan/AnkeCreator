@@ -331,7 +331,7 @@ async function getStory(id: string): Promise<Story | undefined> {
  * 此前浏览器/Android 分支直接返回 0，导致首页与作品卡片统计恒为 0。
  */
 async function listStoriesWithStats(): Promise<
-  Array<Story & { wordCount: number; sectionCount: number; chapterCount: number }>
+  Array<Story & { wordCount: number; sectionCount: number; chapterCount: number; diceCount: number }>
 > {
   const stories = await listStories();
   if (stories.length === 0) return [];
@@ -360,6 +360,7 @@ async function listStoriesWithStats(): Promise<
   return stories.map((s) => ({
     ...s,
     ...(agg.get(s.id) || { wordCount: 0, sectionCount: 0, chapterCount: 0 }),
+    diceCount: Array.isArray((s as any).dice_history) ? (s as any).dice_history.length : 0,
   }));
 }
 
@@ -1099,6 +1100,27 @@ async function reorderCharacterTemplates(orderedIds: string[]): Promise<boolean>
 }
 
 // ============================================================
+// 作品级骰子历史（存于 stories 表的 dice_history 字段，每个作品独立）
+// ============================================================
+
+async function getStoryDiceHistory(storyId: string): Promise<unknown[]> {
+  if (!storyId) return [];
+  const row = await getOne<Record<string, unknown>>('stories', storyId);
+  return row && Array.isArray(row.dice_history) ? row.dice_history : [];
+}
+
+async function setStoryDiceHistory(storyId: string, records: unknown[]): Promise<boolean> {
+  if (!storyId) return false;
+  const row = await getOne<Record<string, unknown>>('stories', storyId);
+  if (!row) return false;
+  await putOne('stories', {
+    ...row,
+    dice_history: Array.isArray(records) ? records : [],
+  });
+  return true;
+}
+
+// ============================================================
 // Aggregate: getStoryWithAll
 // ============================================================
 
@@ -1201,6 +1223,9 @@ export const BROWSER_DB = {
   updateCharacterTemplate,
   deleteCharacterTemplate,
   reorderCharacterTemplates,
+  // Story Dice History
+  getStoryDiceHistory,
+  setStoryDiceHistory,
   // Aggregate
   getStoryWithAll,
 };

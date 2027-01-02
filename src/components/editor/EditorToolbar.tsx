@@ -25,6 +25,8 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
+  Clock,
+  Calendar,
 } from 'lucide-react';
 import {
   NGA_COLORS,
@@ -678,8 +680,28 @@ export function EditorToolbar({
             }}
           />
 
-          {/* 分割线 / 清格式：挪到第一行右侧空白处，窄窗口时整组换行到下一行 */}
+          {/* 当前日期 / 时间 / 分割线 / 清格式：挪到第一行右侧空白处，窄窗口时整组换行到下一行 */}
           <div className="tb-row-tail" style={{ ...groupContainer, marginLeft: 'auto' }}>
+            <ToolbarBtn
+              title="插入当前日期（年-月-日）"
+              onClick={() => {
+                const d = new Date();
+                const pad = (n: number) => String(n).padStart(2, '0');
+                ttCmd?.insertText(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
+              }}
+            >
+              <Calendar size={14} />
+            </ToolbarBtn>
+            <ToolbarBtn
+              title="插入当前时间（时:分:秒）"
+              onClick={() => {
+                const d = new Date();
+                const pad = (n: number) => String(n).padStart(2, '0');
+                ttCmd?.insertText(`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`);
+              }}
+            >
+              <Clock size={14} />
+            </ToolbarBtn>
             <ToolbarBtn
               title="分割线 [h][/h]"
               onClick={() => {

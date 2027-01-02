@@ -82,10 +82,18 @@ vi.mock('../../store/toastStore', () => {
   return { useToastStore };
 });
 
-vi.mock('../../store/diceHistoryStore', () => ({
-  useDiceHistoryStore: () => ({ addRecord: vi.fn() }),
-  buildDiceHistoryRecord: vi.fn(),
-}));
+vi.mock('../../store/diceHistoryStore', () => {
+  const store: any = () => ({ addRecord: vi.fn(), records: [], loadForStory: vi.fn() });
+  store.getState = () => ({
+    addRecord: vi.fn(),
+    loadForStory: vi.fn(),
+    records: [],
+  });
+  return {
+    useDiceHistoryStore: store,
+    buildDiceHistoryRecord: vi.fn(),
+  };
+});
 
 vi.mock('../../store/imageWarningStore', () => ({
   useImageWarningStore: () => ({ show: vi.fn() }),

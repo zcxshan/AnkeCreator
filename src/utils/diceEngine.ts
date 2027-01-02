@@ -438,6 +438,17 @@ export function rollExpression(expr: string): EvalResult {
   return evaluateAst(ast, expr);
 }
 
+/**
+ * 去掉表达式展示文本末尾重复的结果值：
+ *   "1d50+60=23+60=83=83" -> "1d50+60=23+60=83"
+ *   "1d100=50=50"         -> "1d100=50"
+ * 兼容旧存档中已写入的重复等号，渲染/导出/历史记录统一复用。
+ */
+export function normalizeDiceDisplayText(text: string | null | undefined): string {
+  if (!text) return '';
+  return String(text).replace(/=(-?\d+)=\1(?=[\]\s]|$)/g, '=$1');
+}
+
 // -------------------- 工具函数 --------------------
 
 const newId = () =>
@@ -616,7 +627,7 @@ export function rollNumeric(config: DiceConfig): DiceResult {
   // 表达式模式
   if (config.expression) {
     const result = rollExpression(config.expression);
-    const displayText = `[${result.detail}=${result.total}]`;
+    const displayText = `[${normalizeDiceDisplayText(result.detail)}]`;
     return {
       configId: config.id,
       kind: 'numeric',

@@ -9,6 +9,7 @@
 // ============================================================
 
 import type { DiceTextStyle, DiceStyleConfig } from '../../types';
+import { normalizeDiceDisplayText } from '../../utils/diceEngine';
 
 const DICE_CARD_SELECTOR = 'div[data-type="dice-card"]';
 
@@ -349,7 +350,7 @@ export function renderDiceCard(block: HTMLElement): void {
     } else {
       fallbackHead = `ROLL ${formatNumericExpressionFromConfig(cfg)}=${lastResult.total}`;
     }
-    headDiv.textContent = lastResult.displayText || fallbackHead;
+    headDiv.textContent = normalizeDiceDisplayText(lastResult.displayText) || fallbackHead;
     if (lastResult.kind === 'option') {
       bodyDiv.textContent = lastResult.hitOptionContent
         ? `命中：${lastResult.hitOptionContent}`

@@ -204,6 +204,8 @@ export interface RichTextEditorProps {
 
 export interface RichTextEditorCommands {
   insertImage: (src: string, size?: string) => void;
+  /** 在光标处插入富文本 HTML（预制排版等 BBCode 转换后的内容） */
+  insertHtml: (html: string) => void;
   /** 插入 BGM / 音频块（资源库 BGM 模块调用） */
   insertAudio: (src: string) => void;
   insertDice: (payload: DiceBlockPayloadV2) => void;
@@ -359,6 +361,9 @@ export function TiptapEditorPane({
       createAnkeExtensions().map((ext) => {
         if (ext.name === 'imageBlock') {
           return ext.extend({ addNodeView: () => ankeNodeViews.imageBlock() });
+        }
+        if (ext.name === 'inlineImageBlock') {
+          return ext.extend({ addNodeView: () => ankeNodeViews.inlineImageBlock() });
         }
         if (ext.name === 'diceCard') {
           return ext.extend({ addNodeView: () => ankeNodeViews.diceCard() });
@@ -798,7 +803,7 @@ export function TiptapEditorPane({
       const matches: Array<{ pos: number; attrs: Record<string, unknown> }> = [];
       current.state.doc.descendants((node, pos) => {
         if (matches.length > 0) return false;
-        if (node.type.name === 'imageBlock' && node.attrs.src === oldSrc) {
+        if ((node.type.name === 'imageBlock' || node.type.name === 'inlineImageBlock') && node.attrs.src === oldSrc) {
           matches.push({ pos, attrs: node.attrs });
           return false;
         }

@@ -6,7 +6,6 @@ import {
   useDeferredValue,
   memo,
 } from 'react';
-import { useStoryStore } from '../../store/storyStore';
 import { useEditorStore } from '../../store/editorStore';
 import {
   useDiceHistoryStore,
@@ -197,7 +196,7 @@ export function QuickDicePanel() {
 
 // ========== 骰点历史记录面板 ==========
 
-type DiceGroupMode = 'flat' | 'time' | 'story';
+type DiceGroupMode = 'flat' | 'time';
 
 interface DiceGroup {
   key: string;
@@ -308,22 +307,20 @@ const DiceRecordItem = memo(function DiceRecordItem({
 });
 
 export function DiceHistoryPanel({
-  storyId,
   onJumpToDice,
   onRestoreDice,
   onInsertUnrolledDice,
   onCheckDiceExists,
 }: {
-  storyId?: string | null;
   onJumpToDice: (sectionId: string, payloadSnapshot: string) => void;
   onRestoreDice: (sectionId: string, payloadSnapshot: string) => void;
   onInsertUnrolledDice: (sectionId: string, payloadSnapshot: string) => void;
   onCheckDiceExists: (sectionId: string, payloadSnapshot: string) => boolean;
 }) {
   const allRecords = useDiceHistoryStore((s) => s.records);
+  const loading = useDiceHistoryStore((s) => s.loading);
   const clearAll = useDiceHistoryStore((s) => s.clearAll);
   const removeRecord = useDiceHistoryStore((s) => s.removeRecord);
-  const stories = useStoryStore((s) => s.stories);
   // 独立订阅 sectionContent（不再经父组件透传），右栏在内容写入时也不随整页重渲染
   const sectionContent = useEditorStore((s) => s.sectionContent);
   const [pendingClearDice, setPendingClearDice] = useState(false);
@@ -333,13 +330,6 @@ export function DiceHistoryPanel({
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [groupMode, setGroupMode] = useState<DiceGroupMode>('time');
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
-
-  // storyId → title 映射（用于「作品」分组标题）
-  const storyNameMap = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const s of stories) m.set(s.id, s.title);
-    return m;
-  }, [stories]);
 
   // P1-1 性能优化：用 useDeferredValue + useMemo 缓存「骰子是否仍在编辑区」结果
   // - deferredSectionContent 滞后于 sectionContent，避免用户在编辑器输入时频繁触发 DOM 查询
@@ -358,30 +348,22 @@ export function DiceHistoryPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deferredSectionContent, allRecords]);
 
-  // 范围 + 搜索过滤 + 分组
+  // 搜索过滤 + 分组（只展示当前作品的记录）
   const groups = useMemo<DiceGroup[]>(() => {
-    // 0. 归档记录（已删除作品的）单独分出：统一归入「已删除作品」组，不混入当前分组
-    const archived = allRecords.filter((r) => r.isArchived);
-    // 1. 范围过滤：「作品」模式取全部；其他模式仅当前作品（均不含归档记录）
-    let list = allRecords.filter((r) => !r.isArchived);
-    if (groupMode !== 'story') {
-      list = storyId ? list.filter((r) => r.storyId === storyId) : [];
-    }
-    // 2. 搜索过滤（大小写不敏感，用 deferredSearchQuery 防抖）
+    let list = allRecords;
     const q = deferredSearchQuery.trim().toLowerCase();
-    const matches = (r: DiceHistoryRecord) =>
-      [r.diceName, r.diceType, r.result, r.resultDetail, r.sectionTitle]
-        .join(' ')
-        .toLowerCase()
-        .includes(q);
     if (q) {
-      list = list.filter(matches);
+      list = list.filter((r) =>
+        [r.diceName, r.diceType, r.result, r.resultDetail, r.sectionTitle]
+          .join(' ')
+          .toLowerCase()
+          .includes(q),
+      );
     }
-    // 3. 分组（当前/未归档记录）
     const result: DiceGroup[] = [];
     if (groupMode === 'flat') {
       result.push({ key: 'all', title: '全部记录', records: list });
-    } else if (groupMode === 'time') {
+    } else {
       const now = new Date();
       const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
       const yesterdayStart = todayStart - 86400000;
@@ -399,32 +381,13 @@ export function DiceHistoryPanel({
         else buckets.earlier.records.push(r);
       }
       for (const k of ['today', 'yesterday', 'week', 'earlier'] as const) {
-        if (buckets[k].records.length > 0) result.push({ key: k, title: buckets[k].title, records: buckets[k].records });
+        if (buckets[k].records.length > 0) {
+          result.push({ key: k, title: buckets[k].title, records: buckets[k].records });
+        }
       }
-    } else {
-      // story 分组
-      const byStory = new Map<string, DiceHistoryRecord[]>();
-      for (const r of list) {
-        const key = r.storyId || '__unknown__';
-        const arr = byStory.get(key) || [];
-        arr.push(r);
-        byStory.set(key, arr);
-      }
-      for (const [sid, recs] of byStory.entries()) {
-        result.push({
-          key: sid,
-          title: sid === '__unknown__' ? '未知作品' : (storyNameMap.get(sid) || '未知作品'),
-          records: recs,
-        });
-      }
-    }
-    // 4. 「已删除作品」归档组（仅当搜索过滤后非空才显示）
-    const archivedFiltered = q ? archived.filter(matches) : archived;
-    if (archivedFiltered.length > 0) {
-      result.push({ key: '__archived__', title: '已删除作品', records: archivedFiltered });
     }
     return result;
-  }, [allRecords, storyId, groupMode, deferredSearchQuery, storyNameMap]);
+  }, [allRecords, groupMode, deferredSearchQuery]);
 
   const toggleCollapse = (key: string) => {
     setCollapsedGroups((prev) => {
@@ -475,7 +438,6 @@ export function DiceHistoryPanel({
         <div
           className="border border-[color:var(--border-color)] flex shrink-0 rounded-md overflow-hidden"
         >
-          {groupBtn('story', '作品')}
           {groupBtn('time', '时间')}
           {groupBtn('flat', '平铺')}
         </div>
@@ -498,14 +460,17 @@ export function DiceHistoryPanel({
 
       {totalCount === 0 ? (
         <div className="text-[var(--text-secondary)] flex-1 flex items-center justify-center text-xs py-16">
-          {deferredSearchQuery ? '没有匹配的记录' : '还没有骰点记录，去正文编辑器掷一次骰子试试。'}
+          {loading
+            ? '正在读取当前作品的骰点记录…'
+            : deferredSearchQuery
+              ? '没有匹配的记录'
+              : '当前作品还没有骰点记录，去正文编辑器掷一次骰子试试。'}
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto space-y-3 pr-1">
           {groups.map((g) => {
             const collapsed = collapsedGroups.has(g.key);
-            // 「已删除作品」归档组在任何分组模式下都显示标题，与当前作品记录区分
-            const showHeader = groupMode !== 'flat' || g.key === '__archived__';
+            const showHeader = groupMode !== 'flat';
             return (
               <div key={g.key}>
                 {showHeader && (

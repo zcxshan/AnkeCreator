@@ -1,10 +1,12 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { normalizeDiceDisplayText } from '../utils/diceEngine';
+import { getStoryDiceHistory, setStoryDiceHistory } from '../db/diceHistory';
+import { readRaw, removeRaw } from '../utils/storageKeys';
 
 export interface DiceHistoryRecord {
   id: string;
   timestamp: number;
-  storyId: string;            // 所属 storyId；旧数据/未关联时为空串
+  storyId: string;            // 所属 storyId
   diceName: string;
   diceType: string;          // e.g. "1d10" / "选项骰(10面)"
   result: string;            // 简短结果，如 "D10 = 8" 或 "3D6=2+5+3=10"
@@ -12,79 +14,144 @@ export interface DiceHistoryRecord {
   sectionId: string;
   sectionTitle: string;
   payloadSnapshot: string;   // 掷骰后完整 data-payload JSON 字符串，供定位卡片
-  /** 作品被永久删除后标记为归档，记录保留以便查看 */
-  isArchived?: boolean;
 }
 
+const MAX_RECORDS_PER_STORY = 200;
+const LEGACY_STORAGE_KEY = 'anke-creator-dice-history';
+
 interface DiceHistoryState {
+  /** 当前已加载记录所属的作品；切换作品时立即重置，避免串作品 */
+  storyId: string | null;
+  /** 仅保存当前作品的骰子记录 */
   records: DiceHistoryRecord[];
+  loading: boolean;
+  /** 加载指定作品的骰子历史（每部作品独立保存在自己的作品数据中） */
+  loadForStory: (storyId: string | null) => Promise<void>;
   addRecord: (r: DiceHistoryRecord) => void;
-  /** 批量添加记录（导入用），超过 200 条时 FIFO 淘汰最旧的 */
   addRecords: (records: DiceHistoryRecord[]) => void;
   clearAll: () => void;
   removeRecord: (id: string) => void;
-  /** 删除指定 story 的所有记录（删除作品时级联清理） */
-  clearByStory: (storyId: string) => void;
-  /** 软删除归档：把指定 story 的所有记录标记 isArchived（删除作品时保留记录） */
-  archiveByStory: (storyId: string) => void;
-  /** 按 storyId 过滤记录；找不到或 storyId 为空时返回空数组 */
-  getRecordsByStory: (storyId: string) => DiceHistoryRecord[];
-  /** 当前作品（未归档）记录，按时间倒序 */
-  getActiveRecords: () => DiceHistoryRecord[];
-  /** 已删除作品（归档）记录，按时间倒序 */
-  getArchivedRecords: () => DiceHistoryRecord[];
 }
 
 function genId(): string {
   return `dhr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export const useDiceHistoryStore = create<DiceHistoryState>()(
-  persist(
-    (set, get) => ({
-      records: [],
-      addRecord: (r) => {
-        const next = [
-          { ...r, id: r.id || genId() },
-          ...get().records,
-        ].slice(0, 200);
-        set({ records: next });
-      },
-      addRecords: (incoming) => {
-        if (!Array.isArray(incoming) || incoming.length === 0) return;
-        // 按 id 去重：同一作品重复导入（保留原 id）时不堆积重复记录
-        const existingIds = new Set(get().records.map((r) => r.id));
-        const normalized = incoming
-          .map((r) => ({ ...r, id: r.id || genId() }))
-          .filter((r) => !existingIds.has(r.id));
-        if (normalized.length === 0) return;
-        const next = [...normalized, ...get().records].slice(0, 200);
-        set({ records: next });
-      },
-      clearAll: () => set({ records: [] }),
-      removeRecord: (id) =>
-        set({ records: get().records.filter((r) => r.id !== id) }),
-      clearByStory: (storyId) =>
-        set({ records: get().records.filter((r) => r.storyId !== storyId) }),
-      archiveByStory: (storyId) =>
-        set({
-          records: get().records.map((r) =>
-            r.storyId === storyId ? { ...r, isArchived: true } : r,
-          ),
-        }),
-      getRecordsByStory: (storyId) => {
-        if (!storyId) return [];
-        return get().records.filter((r) => r.storyId === storyId);
-      },
-      getActiveRecords: () => get().records.filter((r) => !r.isArchived),
-      getArchivedRecords: () => get().records.filter((r) => r.isArchived),
-    }),
-    {
-      name: 'anke-creator-dice-history',
-      version: 1,
-    },
-  ),
-);
+// 串行持久化队列，避免连续掷骰/删除时的并发写覆盖
+let persistChain: Promise<unknown> = Promise.resolve();
+function persistRecords(storyId: string, records: DiceHistoryRecord[]): void {
+  if (!storyId) return;
+  const snapshot = [...records];
+  persistChain = persistChain
+    .then(() => setStoryDiceHistory(storyId, snapshot))
+    .catch((e) => {
+      console.warn('[diceHistory] 保存作品骰子记录失败:', e);
+    });
+}
+
+/** 兼容旧版全局 localStorage 历史：首次打开作品时把属于该作品的记录迁入作品数据 */
+function migrateLegacyRecords(storyId: string): DiceHistoryRecord[] {
+  const raw = readRaw(LEGACY_STORAGE_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as { state?: { records?: DiceHistoryRecord[] } };
+    const all = Array.isArray(parsed?.state?.records) ? parsed.state.records : [];
+    const mine = all
+      .filter((r) => r && r.storyId === storyId)
+      .map((r) => ({ ...r, id: r.id || genId() }));
+    if (mine.length > 0) {
+      const remain = all.filter((r) => !r || r.storyId !== storyId);
+      if (remain.length === 0) removeRaw(LEGACY_STORAGE_KEY);
+      else {
+        try {
+          localStorage.setItem(
+            LEGACY_STORAGE_KEY,
+            JSON.stringify({ ...parsed, state: { ...(parsed as any).state, records: remain } }),
+          );
+        } catch {
+          // ignore
+        }
+      }
+    }
+    return mine.slice(0, MAX_RECORDS_PER_STORY);
+  } catch {
+    return [];
+  }
+}
+
+let loadToken = 0;
+
+export const useDiceHistoryStore = create<DiceHistoryState>()((set, get) => ({
+  storyId: null,
+  records: [],
+  loading: false,
+
+  loadForStory: async (storyId) => {
+    const token = ++loadToken;
+    if (!storyId) {
+      set({ storyId: null, records: [], loading: false });
+      return;
+    }
+    // 切作品时立即清空旧作品记录，防止界面短暂显示上一个作品的骰子历史
+    set({ storyId, records: [], loading: true });
+    let rows: DiceHistoryRecord[] = [];
+    try {
+      rows = await getStoryDiceHistory(storyId);
+    } catch (e) {
+      console.warn('[diceHistory] 读取作品骰子记录失败:', e);
+      rows = [];
+    }
+    if (rows.length === 0) {
+      const legacy = migrateLegacyRecords(storyId);
+      if (legacy.length > 0) {
+        rows = legacy;
+        persistRecords(storyId, rows);
+      }
+    }
+    // 加载令牌：快速切换作品时丢弃迟到的旧作品响应
+    if (token !== loadToken || get().storyId !== storyId) return;
+    set({ records: rows.slice(0, MAX_RECORDS_PER_STORY), loading: false });
+  },
+
+  addRecord: (r) => {
+    const sid = get().storyId || r.storyId || '';
+    if (!sid) return;
+    const record = { ...r, storyId: sid, id: r.id || genId() };
+    const next = [record, ...get().records.filter((x) => x.id !== record.id)].slice(
+      0,
+      MAX_RECORDS_PER_STORY,
+    );
+    set({ records: next });
+    persistRecords(sid, next);
+  },
+
+  addRecords: (incoming) => {
+    if (!Array.isArray(incoming) || incoming.length === 0) return;
+    const sid = get().storyId || incoming[0]?.storyId || '';
+    if (!sid) return;
+    const existingIds = new Set(get().records.map((r) => r.id));
+    const normalized = incoming
+      .map((r) => ({ ...r, storyId: sid, id: r.id || genId() }))
+      .filter((r) => !existingIds.has(r.id));
+    if (normalized.length === 0) return;
+    const next = [...normalized, ...get().records].slice(0, MAX_RECORDS_PER_STORY);
+    set({ records: next });
+    persistRecords(sid, next);
+  },
+
+  clearAll: () => {
+    const sid = get().storyId;
+    set({ records: [] });
+    if (sid) persistRecords(sid, []);
+  },
+
+  removeRecord: (id) => {
+    const sid = get().storyId;
+    const next = get().records.filter((r) => r.id !== id);
+    set({ records: next });
+    if (sid) persistRecords(sid, next);
+  },
+}));
 
 /** 工具：从骰子 payload + 节信息构建一条记录 */
 export function buildDiceHistoryRecord(params: {
@@ -112,8 +179,9 @@ export function buildDiceHistoryRecord(params: {
     diceType = expr;
     const total: number = typeof last.total === 'number' ? last.total : 0;
     if (typeof last.displayText === 'string' && last.displayText) {
-      result = last.displayText;
-      resultDetail = last.displayText;
+      const normalized = normalizeDiceDisplayText(last.displayText);
+      result = normalized;
+      resultDetail = normalized;
     } else {
       result = `${expr} = ${total}`;
       resultDetail = `掷出 ${total}`;
@@ -151,7 +219,7 @@ export function buildDiceHistoryRecord(params: {
   }
 
   return {
-    id: '',
+    id: genId(),
     timestamp: typeof last.timestamp === 'number' ? last.timestamp : Date.now(),
     storyId: storyId || '',
     diceName,

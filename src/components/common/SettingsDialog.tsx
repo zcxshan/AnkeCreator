@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSettingStore } from '../../store/settingStore';
 import { useToastStore } from '../../store/toastStore';
+import { useOnboardingStore } from '../../store/onboardingStore';
 import { isElectron } from '../../utils/platform';
 import { DEFAULT_NGA_URL_CONFIG, DEFAULT_NGA_URL_PREFIX, normalizeNgaUrlPrefix, type NgaUrlPattern, type NgaUrlPrefixItem } from '../../utils/ngaUrl';
 import { Icon } from './Icon';
@@ -854,6 +855,24 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
               </div>
             </>
           )}
+        </Section>
+
+        {/* 分组：新手教程 */}
+        <Section title="新手教程">
+          <div className="flex items-center justify-between gap-3 px-1.5 pt-1">
+            <div className="text-[12px] leading-relaxed text-[var(--text-muted)]">
+              第一次打开软件时会自动播放新手教程动画；如果想再看一遍，可以点击右侧按钮重新体验。
+            </div>
+            <SettingsBtn
+              variant="primary"
+              onClick={() => {
+                onClose();
+                useOnboardingStore.getState().start();
+              }}
+            >
+              <span className="inline-flex items-center gap-1"><Icon name="sparkles" size={12} /> 再次体验新手教程</span>
+            </SettingsBtn>
+          </div>
         </Section>
 
       </div>

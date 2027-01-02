@@ -43,6 +43,14 @@ describe('stripProseMirrorArtifacts', () => {
     expect(stripProseMirrorArtifacts(html)).toBe(html);
   });
 
+  it('保留带 ProseMirror-selectednode 的行内图片节点', () => {
+    const html =
+      '<p>前<span data-type="inline-image-block" class="ProseMirror-selectednode" contenteditable="false"><img src="a.png"></span>后</p>';
+    expect(stripProseMirrorArtifacts(html)).toBe(
+      '<p>前<span data-type="inline-image-block"><img src="a.png"></span>后</p>',
+    );
+  });
+
   it('只移除 PM 前缀 class 的元素，保留含其他 class 的正常元素', () => {
     const html =
       '<p><span class="my-own">保留</span><span class="ProseMirror-separator">删</span></p>';

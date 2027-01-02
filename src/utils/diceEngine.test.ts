@@ -2,6 +2,8 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import {
   parseDiceExpression,
   rollExpression,
+  rollNumeric,
+  normalizeDiceDisplayText,
   validateOptionPoint,
   validateOptionPointValues,
   createDefaultOptionDice,
@@ -32,6 +34,21 @@ describe('diceEngine kh/kl 取高/取低', () => {
     const r = rollExpression('1d100kh1');
     expect(r.allRolls).toHaveLength(1);
     expect(r.total).toBe(r.allRolls[0]);
+  });
+
+  it('表达式 displayText 不重复末尾结果值', () => {
+    const r = rollNumeric({ id: 'x', kind: 'numeric', expression: '1d50+60' } as any);
+    expect(r.displayText).toMatch(/^\[1d50\+60=\d+\+60=\d+\]$/);
+    expect(r.displayText).not.toMatch(/=(\d+)=\1\]$/);
+    const single = rollNumeric({ id: 'y', kind: 'numeric', expression: '1d100' } as any);
+    expect(single.displayText).toMatch(/^\[1d100=\d+\]$/);
+  });
+
+  it('normalizeDiceDisplayText 兼容旧存档中的重复等号', () => {
+    expect(normalizeDiceDisplayText('[1d50+60=23+60=83=83]')).toBe('[1d50+60=23+60=83]');
+    expect(normalizeDiceDisplayText('[1d100=50=50]')).toBe('[1d100=50]');
+    expect(normalizeDiceDisplayText('[2d100=64+23=87]')).toBe('[2d100=64+23=87]');
+    expect(normalizeDiceDisplayText('[1D6=3]')).toBe('[1D6=3]');
   });
 
   it('parseDiceExpression 预览保留 kh/kl 后缀', () => {

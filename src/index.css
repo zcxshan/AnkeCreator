@@ -744,18 +744,28 @@ body {
 
 .anke-editor-content .ProseMirror table {
   border-collapse: collapse;
-  table-layout: fixed;
-  width: 100%;
-  overflow: hidden;
+  /* 表格不固定铺满整行：保留最小尺寸，之后随内容自动伸展 */
+  table-layout: auto;
+  width: auto;
+  /* Tiptap TableView 会写内联 min-width；用 !important 保证表格整体最小尺寸 */
+  min-width: 160px !important;
+  max-width: 100%;
 }
 
 .anke-editor-content .ProseMirror table td,
 .anke-editor-content .ProseMirror table th {
   border: 1px solid var(--border-color);
   padding: 6px 10px;
-  vertical-align: top;
-  min-width: 48px;
+  vertical-align: middle;
+  min-width: 56px;
+  height: 30px;
   position: relative;
+  word-break: break-word;
+}
+
+.anke-editor-content .ProseMirror table col {
+  /* Tiptap 默认给列写入固定宽度，这里让列宽随内容自适应 */
+  width: auto !important;
 }
 
 .anke-editor-content .ProseMirror table th {
@@ -1393,6 +1403,25 @@ html.capacitor-platform-ios body.keyboard-open .mobile-bottom-nav {
 [data-type="image-block"] {
   display: block;
   margin: 12px 0;
+}
+
+/* 行内图片：与文字同处一行，不再独占整行 */
+[data-type="inline-image-block"] {
+  display: inline-block;
+  vertical-align: middle;
+  max-width: 100%;
+  margin: 0 3px;
+}
+
+[data-type="inline-image-block"] img {
+  display: inline-block;
+  vertical-align: middle;
+  max-width: 100%;
+  height: auto;
+}
+
+.reader-content [data-type="inline-image-block"] img {
+  cursor: zoom-in;
 }
 
 /* ================================

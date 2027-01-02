@@ -323,9 +323,7 @@ export const useStoryStore = create<StoryState>((set, get) => ({
 
   permanentlyDeleteStory: async (id) => {
     await db.permanentlyDeleteStory(id);
-    // 软删除归档（#1）：作品永久删除后骰子记录保留为归档，供"已删除作品"分组查看
-    const { useDiceHistoryStore } = await import('./diceHistoryStore');
-    useDiceHistoryStore.getState().archiveByStory(id);
+    // 骰子记录随作品数据一起存放在作品目录中，永久删除作品时已随之清理
     set((state) => ({
       trashedStories: state.trashedStories.filter((s) => s.id !== id),
     }));

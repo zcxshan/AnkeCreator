@@ -15,7 +15,6 @@ import {
   stringifyJSON,
   uuid4,
 } from './shared'
-import { useDiceHistoryStore } from '../store/diceHistoryStore'
 
 type StoryPatch = Partial<{
   title: string
@@ -175,11 +174,9 @@ export async function restoreStory(id: string): Promise<void> {
 export async function permanentlyDeleteStory(id: string): Promise<void> {
   if (window.dbAPI) {
     await window.dbAPI.permanentlyDeleteStory(id)
-    useDiceHistoryStore.getState().clearByStory(id)
     return
   } else if (isBrowserDBAvailable()) {
     await BROWSER_DB.permanentlyDeleteStory(id)
-    useDiceHistoryStore.getState().clearByStory(id)
     return
   }
   runSQL('DELETE FROM stories WHERE id = ?', id)
@@ -193,8 +190,6 @@ export async function permanentlyDeleteStory(id: string): Promise<void> {
   }
   runSQL('DELETE FROM chapters WHERE story_id = ?', id)
   runSQL('DELETE FROM volumes WHERE story_id = ?', id)
-  // 级联清理骰子记录（store 在 localStorage，不在 DB）
-  useDiceHistoryStore.getState().clearByStory(id)
   return Promise.resolve()
 }
 

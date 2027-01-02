@@ -257,6 +257,12 @@ const dbAPI = {
   // Aggregate
   getStoryWithAll: (storyId: string): Promise<any> => ipcRenderer.invoke('db:get-story-with-all', storyId),
 
+  // 作品级骰子历史（保存在作品目录 dice.json，各作品互相隔离）
+  getStoryDiceHistory: (storyId: string): Promise<any[]> =>
+    ipcRenderer.invoke('db:get-story-dice-history', storyId),
+  setStoryDiceHistory: (storyId: string, records: any[]): Promise<boolean> =>
+    ipcRenderer.invoke('db:set-story-dice-history', storyId, records),
+
   // Favorites
   listFavorites: (): Promise<any[]> => ipcRenderer.invoke('db:list-favorites'),
   createFavorite: (data: { name: string }): Promise<any> => ipcRenderer.invoke('db:create-favorite', data),

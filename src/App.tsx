@@ -7,6 +7,7 @@ import { ImageLightbox } from './components/common/ImageLightbox';
 import { ConfirmDialogHost } from './components/common/confirmPrompt';
 import { LocalImageWarningDialog } from './components/common/LocalImageWarningDialog';
 import { NgaScheduleRunner } from './components/editor/NgaScheduleRunner';
+import { OnboardingTour } from './components/common/OnboardingTour';
 import { MobileBottomNav } from './components/common/MobileBottomNav';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { useStoryStore } from './store/storyStore';
@@ -365,6 +366,8 @@ function App() {
       <LocalImageWarningDialog />
       {/* 全局按时发布更新执行器（切换页面后仍持续检查待发布任务） */}
       <NgaScheduleRunner />
+      {/* 全局新手教程动画：首次使用自动展示，设置里可重新体验 */}
+      <OnboardingTour />
     </div>
   );
 

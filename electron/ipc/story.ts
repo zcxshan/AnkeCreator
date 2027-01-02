@@ -46,6 +46,12 @@ export function registerStoryIpc(getWindow: () => BrowserWindow | null): void {
   // ---- Aggregate ----
   ipcMain.handle('db:get-story-with-all', (_e, storyId: string) => db.getStoryWithAll(storyId))
 
+  // ---- 作品级骰子历史（保存在作品目录 dice.json） ----
+  ipcMain.handle('db:get-story-dice-history', (_e, storyId: string) => db.getStoryDiceHistory(storyId))
+  ipcMain.handle('db:set-story-dice-history', (_e, storyId: string, records: unknown[]) =>
+    db.setStoryDiceHistory(storyId, records),
+  )
+
   // ---- 整作品另存为：弹系统保存对话框，导出 .anke.json 文件 ----
   ipcMain.handle(
     'story:export-to-file',

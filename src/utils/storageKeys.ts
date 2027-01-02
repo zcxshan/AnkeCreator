@@ -26,6 +26,10 @@ export const STORAGE_KEYS = {
   creationGoalPrefix: 'anke:creation-goal:',
   /** 按时发布更新任务与历史记录 */
   ngaScheduler: 'anke-creator-nga-scheduler',
+  /** 编辑界面右栏「预制排版」模板 */
+  presetLayouts: 'anke:preset-layouts',
+  /** 新手教程动画是否已首次体验 */
+  onboardingSeen: 'anke:onboarding-seen',
 } as const;
 
 function getStorage(): Storage | null {

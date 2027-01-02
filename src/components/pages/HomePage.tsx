@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useStoryStore } from '../../store/storyStore';
-import { useDiceHistoryStore } from '../../store/diceHistoryStore';
 import * as db from '../../db/index';
 import { isCapacitor } from '../../utils/platform';
 import { Icon, type IconName } from '../../components/common/Icon';
@@ -77,17 +76,18 @@ export function HomePage({ onOpenStory, onShowWorks, onShowResourceLibrary, onSh
       try {
         // 一次性聚合查询：3 次文件读 vs 原来 N×M 次（消灭 N+1）
         const storiesWithStats = await db.listStoriesWithStats();
-        const diceRecords = useDiceHistoryStore.getState().records;
 
         let totalWords = 0;
+        let totalDice = 0;
         const storyCount = storiesWithStats.length;
+        const diceCountByStory = new Map<string, number>();
         for (const s of storiesWithStats) {
           totalWords += s.wordCount || 0;
+          // 骰子记录已保存在各自作品数据中，直接使用作品级统计避免串作品
+          const cnt = Number((s as any).diceCount) || 0;
+          totalDice += cnt;
+          diceCountByStory.set(s.id, cnt);
         }
-
-        // 只统计当前仍存在的作品的骰点记录（#1：删除作品后骰子历史可能残留）
-        const validStoryIds = new Set(storiesWithStats.map((s) => s.id));
-        const totalDice = diceRecords.filter((r) => validStoryIds.has(r.storyId)).length;
 
         if (!cancelled) {
           setStats([
@@ -95,12 +95,6 @@ export function HomePage({ onOpenStory, onShowWorks, onShowResourceLibrary, onSh
             { icon: 'dices', label: '骰点总次数', value: totalDice.toLocaleString() },
             { icon: 'book', label: '安科作品数', value: storyCount.toLocaleString() },
           ]);
-        }
-
-        // 预建骰子记录 → 作品 ID 计数索引，避免为每个作品重复 filter 遍历
-        const diceCountByStory = new Map<string, number>();
-        for (const r of diceRecords) {
-          diceCountByStory.set(r.storyId, (diceCountByStory.get(r.storyId) ?? 0) + 1);
         }
 
         // 最近编辑的作品摘要（最多 3 个），复用已聚合的统计字段

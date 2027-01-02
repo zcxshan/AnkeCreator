@@ -816,7 +816,11 @@ function processInlineElement(el: HTMLElement): string {
       const name = safeName || '本地图片';
       return `[本地图片：${name}（已用占位符替换）]`;
     }
-    return `[img]${toNgaBbcodeImageSrc(src)}[/img]`;
+    // 行内图片：尺寸记录在父级 inline-image-block 上，导出时同样追加 NGA 尺寸后缀
+    const inlineWrapper = el.closest('[data-type="inline-image-block"]');
+    const inlineSize = inlineWrapper?.getAttribute('data-size') || 'original';
+    const finalSrc = inlineSize === 'original' ? src : buildNgaSizedImageUrl(src, inlineSize);
+    return `[img]${toNgaBbcodeImageSrc(finalSrc)}[/img]`;
   }
   if (tag === 'font') {
     const opens: string[] = [];
@@ -947,18 +951,19 @@ function processImageBlock(el: HTMLElement): string[] {
     return [`[本地图片：${name}（已用占位符替换）]`];
   }
 
+  return [`[img]${toNgaBbcodeImageSrc(buildNgaSizedImageUrl(src, size))}[/img]`];
+}
+
+/** 按 NGA 尺寸预设给图片 URL 追加后缀（例如 image.jpg → image.jpg.medium.jpg） */
+function buildNgaSizedImageUrl(src: string, size: string): string {
   const sizeInfo = NGA_IMAGE_SIZES.find((s) => s.value === size);
   const sfx = sizeInfo?.suffix || '';
-  if (!sfx) return [`[img]${toNgaBbcodeImageSrc(src)}[/img]`];
-
-  // 在完整 URL 后面追加后缀（在查询字符串之前）
-  // 例如 image.jpg → image.jpg.medium.jpg
+  if (!sfx) return src;
   try {
     const urlObj = new URL(src);
     urlObj.pathname = urlObj.pathname + sfx;
-    return [`[img]${toNgaBbcodeImageSrc(urlObj.toString())}[/img]`];
+    return urlObj.toString();
   } catch {
-    // 非 URL 格式（如 data: 或相对路径），简单追加
     const qIdx = src.indexOf('?');
     const hIdx = src.indexOf('#');
     let cut = src.length;
@@ -966,7 +971,7 @@ function processImageBlock(el: HTMLElement): string[] {
     if (hIdx >= 0) cut = Math.min(cut, hIdx);
     const base = src.slice(0, cut);
     const rest = src.slice(cut);
-    return [`[img]${toNgaBbcodeImageSrc(base + sfx)}${rest}[/img]`];
+    return base + sfx + rest;
   }
 }
 

@@ -15,6 +15,7 @@ export * from './outline'
 export * from './structure'
 export * from './imageLibrary'
 export * from './materialSites'
+export * from './diceHistory'
 export { initDatabase } from './shared'
 export type { CharacterRelationRow } from './relation'
 
